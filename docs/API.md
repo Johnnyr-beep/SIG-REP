@@ -713,6 +713,32 @@ solo está disponible en `grupo-santacruz`.
 
 ---
 
+## Transantacruz — facturación de transporte
+
+```
+GET  /transantacruz/dashboard?anio=2026
+  -> {parametros, resumen, estadistica, meses[], proyeccion, ultima_carga}
+GET  /transantacruz/clientes?anio=            -> {total_neto, hhi, total_por_mes[], clientes[]}
+GET  /transantacruz/vehiculos/facturacion?anio= -> {total_neto, remesas_sin_placa, filas[]}
+GET  /transantacruz/control?anio=             -> {hallazgos[]}
+GET  /transantacruz/facturas?anio=&mes=&nit=&busqueda=&limite=&desplazamiento=
+GET  /transantacruz/facturas/{factura}/remesas
+GET  /transantacruz/parametros?anio=   PUT -> {meta_anual, descuento_conservador, nota}
+GET  /transantacruz/vehiculos          POST / PUT /transantacruz/vehiculos/{id}
+GET  /transantacruz/remesas/sin-placa?anio=
+PUT  /transantacruz/remesas/placa      {remesas[], vehiculo_id | null}
+POST /transantacruz/remesas/placa/importar   (multipart, libro con Remesa y Centro de costo)
+POST /transantacruz/ingesta/archivo          (multipart, exportación .xlsx de Avansat)
+GET  /transantacruz/ingesta/corridas
+GET  /transantacruz/ingesta/corridas/{id}/rechazos   (GERENTE)
+```
+
+Solo responde con un token de la unidad `transantacruz` (403 en otro caso).
+Lectura para cualquier rol; parametrizan ADMIN, GERENTE y ANALISTA. Fórmulas,
+reglas de carga y modelo en [TRANSANTACRUZ.md](TRANSANTACRUZ.md).
+
+---
+
 ## Inventario — Grupo Santacruz
 
 El menú `Inventario` agrupa los submódulos `Inventario Agropecuaria` e

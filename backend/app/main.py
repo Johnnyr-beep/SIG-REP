@@ -24,6 +24,7 @@ from app.api.v1 import inventario as inventario_api
 from app.api.v1 import presupuesto as presupuesto_api
 from app.api.v1 import reportes as reportes_api
 from app.api.v1 import salud as salud_api
+from app.api.v1 import transantacruz as transantacruz_api
 from app.api.v1 import usuarios as usuarios_api
 from app.core.config import obtener_settings
 from app.core.errors import registrar_manejadores
@@ -171,6 +172,8 @@ api.include_router(agro_tat_api.router)
 # Tablero financiero consolidado: exclusivo de la instancia grupo-santacruz,
 # aislado por conexion de base igual que Agropecuaria y Carnes Frias.
 api.include_router(financiero_api.router)
+# Facturación de Transantacruz: exclusiva de su instancia, fuente Avansat.
+api.include_router(transantacruz_api.router)
 api.include_router(ingesta_api.router)
 api.include_router(usuarios_api.router)
 api.include_router(salud_api.router)

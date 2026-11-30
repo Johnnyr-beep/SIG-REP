@@ -5591,6 +5591,17 @@ textarea.campo__control {
   filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.25));
 }
 
+/* El logo de Transantacruz es apaisado (4:1) y en una caja cuadrada queda
+   ilegible; va sobre una pastilla clara para que el vino del logo se vea
+   sobre la barra azul marino. */
+:root[data-marca="transantacruz"] .marca__empresa img {
+  width: 76px;
+  height: 30px;
+  padding: 4px 6px;
+  background: #ffffff;
+  border-radius: 6px;
+}
+
 .marca__empresa strong,
 .marca__empresa small {
   display: block;
@@ -6770,9 +6781,15 @@ textarea.campo__control {
 
 /* Paneles analíticos ────────────────────────────────────────────────────── */
 
-.pila--dashboard-agro .rejilla--panel {
+.pila--dashboard-agro .rejilla--panel,
+:root[data-estilo="gerencial"] .rejilla--panel.rejilla--dos {
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 12px;
+}
+
+/* Variante 1/3 + 2/3 para un ranking al lado de una tabla ancha. */
+:root[data-estilo="gerencial"] .rejilla--panel.rejilla--dos.rejilla--dos-ancha {
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
 }
 
 .pila--dashboard-agro .rejilla--panel .tarjeta__cabecera {
@@ -6978,7 +6995,9 @@ textarea.campo__control {
     font-size: 1.3rem;
   }
 
-  .pila--dashboard-agro .rejilla--panel {
+  .pila--dashboard-agro .rejilla--panel,
+  :root[data-estilo="gerencial"] .rejilla--panel.rejilla--dos,
+  :root[data-estilo="gerencial"] .rejilla--panel.rejilla--dos.rejilla--dos-ancha {
     grid-template-columns: 1fr;
   }
 }

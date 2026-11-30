@@ -115,7 +115,7 @@ export const MARCAS: readonly Marca[] = [
     logoAncho: 480,
     logoAlto: 119,
     estado: "activa",
-    descripcion: "Base propia y acceso habilitado. El módulo de esta unidad todavía no está definido.",
+    descripcion: "Transporte de carga del grupo. Facturación de remesas desde Avansat.",
   },
 ];
 
@@ -133,7 +133,7 @@ export const MARCA_POR_DEFECTO: ClaveMarca = "carnes";
  * `:root[data-estilo="gerencial"]`, que `ProveedorMarca` sincroniza con la
  * marca elegida.
  */
-const MARCAS_GERENCIALES: readonly ClaveMarca[] = ["agropecuaria", "grupo-santacruz"];
+const MARCAS_GERENCIALES: readonly ClaveMarca[] = ["agropecuaria", "grupo-santacruz", "transantacruz"];
 
 export function usaEstiloGerencial(marca: Pick<Marca, "clave">): boolean {
   return MARCAS_GERENCIALES.includes(marca.clave);
@@ -141,7 +141,9 @@ export function usaEstiloGerencial(marca: Pick<Marca, "clave">): boolean {
 
 /** Línea pequeña bajo el nombre de la empresa en la barra lateral gerencial. */
 export function lemaEmpresa(marca: Pick<Marca, "clave">): string {
-  return marca.clave === "grupo-santacruz" ? "Corporativo" : "Santa Cruz";
+  if (marca.clave === "grupo-santacruz") return "Corporativo";
+  if (marca.clave === "transantacruz") return "Transporte";
+  return "Santa Cruz";
 }
 
 /** Traduce lo que haya en `localStorage` a una marca real, o a `null`. */

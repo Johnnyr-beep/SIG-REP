@@ -164,10 +164,34 @@ const MENU_FINANCIERO: GrupoNav[] = [
 ];
 
 /**
- * Agroporcicola y Transantacruz: solo acceso mientras no se defina su módulo.
+ * Agroporcicola: solo acceso mientras no se defina su módulo.
  * Nada de Gerencia que enlace a pantallas que no existen todavía.
  */
 const MENU_SOLO_ACCESO: GrupoNav[] = [
+  {
+    titulo: "Administración",
+    items: [{ ruta: "/usuarios", etiqueta: "Usuarios", icono: "◉", roles: ["ADMIN"] }],
+  },
+];
+
+/** Transantacruz: facturación de transporte, cargada desde Avansat. */
+const MENU_TRANSANTACRUZ: GrupoNav[] = [
+  {
+    titulo: "Tableros gerenciales",
+    items: [
+      { ruta: "/", etiqueta: "Dashboard", icono: "◱" },
+      { ruta: "/clientes", etiqueta: "Clientes", icono: "◇" },
+      { ruta: "/vehiculos", etiqueta: "Vehículos", icono: "▦" },
+      { ruta: "/facturas", etiqueta: "Facturas", icono: "▤" },
+      { ruta: "/control", etiqueta: "Control de calidad", icono: "◈" },
+    ],
+  },
+  {
+    titulo: "Parametrización",
+    items: [
+      { ruta: "/ingesta", etiqueta: "Ingesta desde Avansat", icono: "⇄", roles: ["ADMIN", "GERENTE", "ANALISTA"] },
+    ],
+  },
   {
     titulo: "Administración",
     items: [{ ruta: "/usuarios", etiqueta: "Usuarios", icono: "◉", roles: ["ADMIN"] }],
@@ -214,7 +238,8 @@ function menuDe(marca: ClaveMarca): GrupoNav[] {
   if (marca === "agropecuaria") return MENU_AGRO;
   if (marca === "carnes-frias") return MENU_CARNES_FRIAS;
   if (marca === "grupo-santacruz") return MENU_FINANCIERO;
-  if (marca === "agroporcicola" || marca === "transantacruz") return MENU_SOLO_ACCESO;
+  if (marca === "transantacruz") return MENU_TRANSANTACRUZ;
+  if (marca === "agroporcicola") return MENU_SOLO_ACCESO;
   return MENU_CARNES;
 }
 
@@ -261,6 +286,15 @@ const TITULOS: Record<string, string> = {
   "/cartera": "Cartera por cliente",
   "/cxp-proveedores": "CXP proveedores",
   "/cxc-clientes": "CXC clientes",
+};
+
+/** Rutas que en Transantacruz significan otra cosa que en Carnes. */
+const TITULOS_TRANSANTACRUZ: Record<string, string> = {
+  "/clientes": "Clientes",
+  "/vehiculos": "Vehículos y placas",
+  "/facturas": "Facturas y remesas",
+  "/control": "Control de calidad",
+  "/ingesta": "Ingesta desde Avansat",
 };
 
 type Tema = "sistema" | "claro" | "oscuro";
@@ -576,9 +610,19 @@ export function Disposicion({ children }: { children?: ReactNode }) {
   const titulo =
     pathname === "/" && marca.clave === "grupo-santacruz"
       ? "Resumen financiero"
-      : pathname === "/" && (marca.clave === "agroporcicola" || marca.clave === "transantacruz")
-        ? "Instancia en preparación"
-        : (TITULOS[pathname] ?? "SIGREP");
+      : pathname === "/" && marca.clave === "transantacruz"
+        ? "Dashboard de facturación"
+        : pathname === "/" && marca.clave === "agroporcicola"
+          ? "Instancia en preparación"
+          : marca.clave === "transantacruz"
+            ? (TITULOS_TRANSANTACRUZ[pathname] ?? TITULOS[pathname] ?? "SIGREP")
+            : (TITULOS[pathname] ?? "SIGREP");
+  const subtitulo =
+    pathname === "/agro"
+      ? "Seguimiento de ventas, presupuesto y desempeño comercial"
+      : pathname === "/" && marca.clave === "transantacruz"
+        ? "Facturación de transporte frente a la meta anual"
+        : null;
 
   return (
     <div className="disposicion">
@@ -588,11 +632,7 @@ export function Disposicion({ children }: { children?: ReactNode }) {
         <header className="cabecera">
           <div className="cabecera__identidad">
             <h1 className="cabecera__titulo">{titulo}</h1>
-            {pathname === "/agro" ? (
-              <p className="cabecera__subtitulo">
-                Seguimiento de ventas, presupuesto y desempeño comercial
-              </p>
-            ) : null}
+            {subtitulo ? <p className="cabecera__subtitulo">{subtitulo}</p> : null}
           </div>
           <Corte />
           <div className="cabecera__acciones">

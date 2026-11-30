@@ -36,6 +36,15 @@ from app.infrastructure.models.ingesta import CorridaIngesta, RechazoIngesta
 from app.infrastructure.models.organizacion import Grupo, PuntoVenta, Zona
 from app.infrastructure.models.periodo import CalendarioZona, Periodo
 from app.infrastructure.models.presupuesto import Presupuesto, PresupuestoHistorial
+from app.infrastructure.models.transantacruz import (
+    TscCliente,
+    TscCorridaIngesta,
+    TscFacturaLinea,
+    TscParametrosAnio,
+    TscRechazoIngesta,
+    TscRemesaVehiculo,
+    TscVehiculo,
+)
 from app.infrastructure.models.usuario import (
     IntentoAcceso,
     Usuario,
@@ -75,6 +84,13 @@ __all__ = [
     "PresupuestoHistorial",
     "PuntoVenta",
     "RechazoIngesta",
+    "TscCliente",
+    "TscCorridaIngesta",
+    "TscFacturaLinea",
+    "TscParametrosAnio",
+    "TscRechazoIngesta",
+    "TscRemesaVehiculo",
+    "TscVehiculo",
     "Usuario",
     "UsuarioAuditoria",
     "UsuarioPermiso",

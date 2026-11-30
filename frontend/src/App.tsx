@@ -42,6 +42,12 @@ import { Cartera } from "@/paginas/Cartera";
 import { CxcClientes } from "@/paginas/CxcClientes";
 import { CxpProveedores } from "@/paginas/CxpProveedores";
 import { SelectorMarca } from "@/paginas/SelectorMarca";
+import { ClientesTsc } from "@/paginas/transantacruz/ClientesTsc";
+import { ControlTsc } from "@/paginas/transantacruz/ControlTsc";
+import { DashboardTsc } from "@/paginas/transantacruz/DashboardTsc";
+import { FacturasTsc } from "@/paginas/transantacruz/FacturasTsc";
+import { IngestaTsc } from "@/paginas/transantacruz/IngestaTsc";
+import { VehiculosTsc } from "@/paginas/transantacruz/VehiculosTsc";
 import { Tablero } from "@/paginas/Tablero";
 import { Usuarios } from "@/paginas/Usuarios";
 import { VentaDiaria } from "@/paginas/VentaDiaria";
@@ -195,7 +201,8 @@ export function App() {
   // Solo tienen acceso habilitado: el tipo de módulo todavía no está definido,
   // así que tras iniciar sesión no hay más que un aviso, no pantallas prestadas
   // de otra unidad.
-  const esSoloAcceso = marca.clave === "agroporcicola" || marca.clave === "transantacruz";
+  const esTransantacruz = marca.clave === "transantacruz";
+  const esSoloAcceso = marca.clave === "agroporcicola";
   const permisosGranulares =
     usuario?.rol === "CONSULTA" &&
     usuario.permisos.some((codigo) => !codigo.startsWith("PERMISO_AGRO_"));
@@ -257,6 +264,22 @@ export function App() {
             <Route path="cartera" element={<Cartera />} />
             <Route path="cxp-proveedores" element={<CxpProveedores />} />
             <Route path="cxc-clientes" element={<CxcClientes />} />
+          </>
+        ) : esTransantacruz ? (
+          <>
+            <Route index element={<DashboardTsc />} />
+            <Route path="clientes" element={<ClientesTsc />} />
+            <Route path="vehiculos" element={<VehiculosTsc />} />
+            <Route path="facturas" element={<FacturasTsc />} />
+            <Route path="control" element={<ControlTsc />} />
+            <Route
+              path="ingesta"
+              element={
+                <Restringido roles={["ADMIN", "GERENTE", "ANALISTA"]}>
+                  <IngestaTsc />
+                </Restringido>
+              }
+            />
           </>
         ) : esSoloAcceso ? (
           <Route
