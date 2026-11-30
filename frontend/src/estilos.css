@@ -820,8 +820,20 @@ textarea {
   background: var(--superficie-2);
 }
 
+/* El detalle de una categoría se desplaza dentro de su propia caja: así el
+   encabezado `sticky` de la tabla tiene un contenedor que sí se desplaza
+   verticalmente y se queda fijo mientras se recorren los productos. Sin la
+   altura acotada el envoltorio solo desplaza en horizontal y el encabezado se
+   va con la página. */
 .matriz-categorias__detalle-tabla {
+  max-height: min(60vh, 34rem);
+  overflow: auto;
+  overscroll-behavior: contain;
   background: var(--superficie);
+}
+
+.matriz-categorias__detalle-tabla thead th {
+  box-shadow: inset 0 -1px var(--borde);
 }
 
 .reportes-comerciales__lista {
