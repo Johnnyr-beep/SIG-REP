@@ -462,6 +462,54 @@ def test_la_carga_masiva_la_hace_quien_parametriza(
     assert respuesta.json()["aceptadas"] == 1
 
 
+def test_la_carga_masiva_acepta_el_csv_como_lo_guarda_excel_en_espanol(
+    cliente_http: TestClient, gerente: dict[str, str]
+) -> None:
+    """El primer archivo real llegó con `;` y con el nombre del punto en vez del
+    código: así lo deja Excel en configuración regional española y así lo
+    escribe el negocio. Las dos cosas se aceptan; una columna extra se ignora.
+    """
+    archivo = (
+        "\ufeffpunto_venta;nombre;categoria;monto;kilos\r\n"
+        "MALAMBO;MALAMBO;RES;325000000;1\r\n"
+        "malambo ;;CERDO;152.000.000;0\r\n"
+        f"{PUNTO_AJENO};LA93;POLLO;297000000;1\r\n"
+    ).encode()
+    respuesta = cliente_http.post(
+        "/api/v1/presupuesto/carga-masiva",
+        files={"archivo": ("plantilla-presupuesto.csv", archivo, "text/csv")},
+        data={"periodo": PERIODO, "motivo": "Archivo guardado desde Excel"},
+        headers=gerente,
+    )
+    assert respuesta.status_code == 200, respuesta.text
+    resultado = respuesta.json()
+    assert resultado["errores"] == []
+    assert resultado["aceptadas"] == 3
+
+    propio = cliente_http.get(
+        f"/api/v1/presupuesto?periodo={PERIODO}&punto_venta={PUNTO_PROPIO}", headers=gerente
+    ).json()
+    montos = {fila["categoria"]: fila["monto"] for fila in propio}
+    assert montos["RES"] == "325000000.00"
+    assert montos["CERDO"] == "152000000.00"
+
+
+def test_la_carga_masiva_dice_cuando_el_punto_no_existe_ni_por_nombre(
+    cliente_http: TestClient, gerente: dict[str, str]
+) -> None:
+    respuesta = cliente_http.post(
+        "/api/v1/presupuesto/carga-masiva",
+        files={"archivo": ("ppto.csv", _csv(("PEREIRITA", "RES", "1000")), "text/csv")},
+        data={"periodo": PERIODO, "motivo": "Punto que no existe"},
+        headers=gerente,
+    )
+    assert respuesta.status_code == 200, respuesta.text
+    resultado = respuesta.json()
+    assert resultado["aceptadas"] == 0
+    assert resultado["rechazadas"] == 1
+    assert "PEREIRITA" in resultado["errores"][0]["motivo"]
+
+
 @pytest.mark.parametrize("rol", ROLES_SOLO_LECTURA)
 def test_un_rol_de_lectura_no_carga_presupuesto_masivo(
     cliente_http: TestClient, request: pytest.FixtureRequest, rol: str

@@ -72,6 +72,11 @@ logger = obtener_logger(__name__)
 #: llegan con espacios de más («CLIENTES ») más veces de las que uno esperaría.
 HOJA_CUMPLIMIENTO = "CUMPLIMIENTO PPTO"
 
+#: Separadores que puede traer un `.csv` de carga masiva. El primero es el de
+#: la plantilla; el segundo, el que Excel usa al guardar en configuración
+#: regional española; el tercero, el de «texto delimitado por tabulaciones».
+SEPARADORES_CSV = (",", ";", "\t")
+
 #: Encabezados admitidos en la carga masiva. Se aceptan varias grafías porque
 #: el archivo lo arma el negocio a mano y exigirle una plantilla exacta es
 #: garantizar que la primera carga falle.
@@ -809,7 +814,13 @@ class PresupuestoService:
     @staticmethod
     def _filas_csv(contenido: bytes) -> list[tuple[int, dict[str, object]]]:
         texto = contenido.decode("utf-8-sig", errors="replace")
-        lector = csv.DictReader(io.StringIO(texto))
+        # La plantilla se descarga con coma, pero Excel en español la vuelve a
+        # guardar con punto y coma. Manda el separador que más veces aparezca
+        # en el encabezado: con coma fija, el archivo que el usuario acaba de
+        # editar llegaba como una sola columna y todas sus filas se rechazaban.
+        encabezado = texto.split("\n", 1)[0]
+        separador = max(SEPARADORES_CSV, key=encabezado.count)
+        lector = csv.DictReader(io.StringIO(texto), delimiter=separador)
         # `numero` cuenta desde 2 porque la 1 es el encabezado: así el número
         # que se le devuelve al usuario coincide con el que ve en su editor.
         return [
@@ -965,10 +976,13 @@ class PresupuestoService:
         codigo = str(normalizada["punto_venta"] or "").strip()
         # El C.O. llega tanto como '606' como 606; se normaliza a tres
         # posiciones con ceros a la izquierda, igual que en la ingesta (§3.4).
+        # Si en vez del código viene el nombre del punto («MALAMBO», «LA70»),
+        # se deja tal cual y lo resuelve `_punto_por_codigo_o_nombre`.
         if codigo.endswith(".0"):
             codigo = codigo[:-2]
-        codigo = codigo.zfill(3)
-        if not codigo.strip("0"):
+        if codigo.isdigit():
+            codigo = codigo.zfill(3)
+        if not codigo or (codigo.isdigit() and not codigo.strip("0")):
             raise ErrorValidacion("La fila no indica punto de venta.")
 
         categoria = str(normalizada["categoria"] or "").strip()
@@ -1072,9 +1086,29 @@ class PresupuestoService:
         return {fila[0]: fila[1] for fila in filas}
 
     def _punto_por_codigo(self, codigo: str) -> PuntoVenta:
+        """El punto de venta por su C.O. o, si no hay ninguno con ese código, por
+        su nombre. El archivo lo arma el negocio y escribe «BUCARAMANGA» con la
+        misma naturalidad que «412»; rechazar lo primero obligaba a buscar los
+        códigos a mano antes de cada carga.
+        """
+        texto = codigo.strip()
         punto = self._sesion.execute(
-            select(PuntoVenta).where(PuntoVenta.codigo_co == codigo.strip())
+            select(PuntoVenta).where(PuntoVenta.codigo_co == texto)
         ).scalar_one_or_none()
+        if punto is None and texto:
+            homonimos = (
+                self._sesion.execute(
+                    select(PuntoVenta).where(func.upper(PuntoVenta.nombre) == texto.upper())
+                )
+                .scalars()
+                .all()
+            )
+            if len(homonimos) > 1:
+                raise ErrorValidacion(
+                    f"Hay {len(homonimos)} puntos de venta llamados {texto!r}; "
+                    "use el código C.O. en esa fila."
+                )
+            punto = homonimos[0] if homonimos else None
         if punto is None:
             raise ErrorNoEncontrado(f"No existe el punto de venta {codigo!r}.")
         return punto
@@ -1127,6 +1161,10 @@ def _a_decimal(valor: object, campo: str) -> Decimal:
         texto = texto.replace(".", "").replace(",", ".")
     elif "," in texto:
         texto = texto.replace(",", ".")
+    elif texto.count(".") > 1:
+        # Varios puntos y ninguna coma: solo pueden ser separadores de miles
+        # (`152.000.000`), como ya lo entiende el editor de la pantalla.
+        texto = texto.replace(".", "")
     try:
         numero = Decimal(texto)
     except (InvalidOperation, ValueError) as exc:

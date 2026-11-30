@@ -184,8 +184,23 @@ export function Presupuesto() {
     );
   }
 
+  /**
+   * La plantilla sale ya poblada: una fila por punto presupuestado y categoría,
+   * con el código C.O. en `punto_venta` y el nombre al lado como referencia;
+   * quien la llena solo escribe monto y kilos. Una plantilla con el puro
+   * encabezado obligaba a copiar códigos a mano, y el primer archivo real
+   * llegó con nombres en vez de códigos.
+   */
   function descargarPlantilla() {
-    const contenido = "\ufeffpunto_venta,categoria,monto,kilos\r\n";
+    const lineas = ["punto_venta,nombre,categoria,monto,kilos"];
+    for (const punto of (puntos ?? []).filter((p) => p.presupuestado)) {
+      for (const categoria of categorias ?? []) {
+        lineas.push(
+          `${punto.codigo_co},${punto.nombre},${categoria.nombre},,`,
+        );
+      }
+    }
+    const contenido = "\ufeff" + lineas.join("\r\n") + "\r\n";
     const enlace = document.createElement("a");
     enlace.href = URL.createObjectURL(
       new Blob([contenido], { type: "text/csv;charset=utf-8" }),
@@ -403,7 +418,7 @@ export function Presupuesto() {
 
       <Tarjeta
         titulo="Carga masiva"
-        descripcion="Archivo .xlsx o .csv con el presupuesto del período, como se arma hoy."
+        descripcion="Archivo .xlsx o .csv con el presupuesto del período. La plantilla trae todos los puntos y categorías; el punto de venta puede ir por código o por nombre y el separador puede ser coma o punto y coma."
       >
         <form
           className="fila fila--envolvente"
