@@ -762,13 +762,18 @@ def ingerir(
     desde: date,
     hasta: date,
     unidad: UnidadDep,
+    sesion: SesionDep,
     tareas: BackgroundTasks,
 ) -> dict[str, str]:
     """Acepta la corrida y la ejecuta en segundo plano.
 
     Reprocesar un rango lo reemplaza; no duplica. La respuesta ya no espera a
     SIESA ni a PostgreSQL, por lo que el proxy no puede cortar una carga válida.
+    Si ya hay una corrida `EN_CURSO` responde 409: dos cargas a la vez se pisan
+    el catálogo y los borrados, y la segunda termina fallida sin aportar nada.
     """
+    AgroIngestaService(sesion).exigir_sin_corrida_en_curso()
+    sesion.commit()
     tareas.add_task(_ejecutar_ingesta_agro, desde, hasta, usuario.id, unidad)
     return {"estado": "ACEPTADA", "desde": desde.isoformat(), "hasta": hasta.isoformat()}
 

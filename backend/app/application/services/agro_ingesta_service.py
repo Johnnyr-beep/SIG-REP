@@ -40,17 +40,18 @@ Las invariantes son las mismas que las de carnes, aplicadas a otro negocio:
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
 from time import perf_counter
+from zlib import crc32
 
-from sqlalchemy import delete, insert, select
+from sqlalchemy import delete, insert, select, text
 from sqlalchemy import update as sa_update
 from sqlalchemy.orm import Session
 
 from app.application.services.bitacora_ingesta import BitacoraIngesta
 from app.application.services.periodos import obtener_o_crear_periodo
-from app.core.errors import ErrorNoEncontrado
+from app.core.errors import ErrorConflicto, ErrorNoEncontrado
 from app.core.logging import obtener_logger
 from app.domain.enums import EstadoCorrida
 from app.infrastructure.fuentes.agropecuaria import (
@@ -69,6 +70,7 @@ from app.infrastructure.models.agro_vocabulario import (
     normalizar_clave,
     normalizar_etiqueta,
 )
+from app.infrastructure.models.mixins import ahora_utc
 from app.infrastructure.models.usuario import Usuario
 from app.schemas.agro import CorridaAgroSalida, RechazoAgroSalida
 
@@ -78,6 +80,19 @@ logger = obtener_logger(__name__)
 #: así que un lote de 2 000 cubre de sobra el caso real y deja margen para una
 #: carga de historia de varios meses sin guardarla entera en memoria.
 TAMANO_LOTE = 2000
+
+#: Candado transaccional de PostgreSQL que serializa las cargas agropecuarias.
+#: Dos corridas a la vez se pisan: ambas leen el catálogo antes de que la otra
+#: confirme, intentan dar de alta el mismo ítem nuevo y una muere por llave
+#: duplicada; o se bloquean mutuamente borrando los mismos pares `(fecha,
+#: centro)` y PostgreSQL mata una por interbloqueo. Con el candado la segunda
+#: espera a que termine la primera y, como reprocesar reemplaza, deja el mismo
+#: resultado.
+CLAVE_CANDADO_INGESTA = crc32(b"agro_ingesta")
+
+#: Una corrida `EN_CURSO` más vieja que esto no está corriendo: el proceso que
+#: la abrió murió sin cerrarla. La carga de un año entero tarda ~2 minutos.
+VENTANA_EN_CURSO = timedelta(hours=1)
 
 
 @dataclass(frozen=True, slots=True)
@@ -203,6 +218,12 @@ class AgroIngestaService:
         API de consulta con `id_cia=3`. Si falta el token, sale un 422 diciendo
         qué configurar antes de abrir la corrida; si la API falla, la corrida
         queda `FALLIDA` con su motivo en la bitácora y **sin medio día cargado**.
+
+        La corrida se **confirma `EN_CURSO` antes de leer la fuente**: así la
+        bitácora la muestra mientras corre, el endpoint puede rechazar una
+        segunda carga simultánea y el usuario no vuelve a pulsar el botón porque
+        «no pasó nada». La carga en sí va en una transacción aparte, bajo el
+        candado `CLAVE_CANDADO_INGESTA`.
         """
         implementacion = fuente if fuente is not None else FuenteVentaAgropecuaria()
         origen = getattr(implementacion, "nombre", type(implementacion).__name__)
@@ -218,11 +239,13 @@ class AgroIngestaService:
         )
         self._sesion.add(corrida)
         self._sesion.flush()
+        self._sesion.commit()
 
         bitacora = BitacoraIngesta()
         resumen = _Resumen()
         try:
             with self._sesion.begin_nested():
+                self._tomar_candado()
                 self._cargar(implementacion, desde, hasta, corrida, bitacora, resumen)
         except Exception as exc:
             corrida.estado = EstadoCorrida.FALLIDA.value
@@ -452,8 +475,50 @@ class AgroIngestaService:
 
     # ── Lectura (operativa) ───────────────────────────────────────────────────
 
+    def corrida_en_curso(self) -> AgroCorridaIngesta | None:
+        """La corrida `EN_CURSO` vigente, o `None` si no hay ninguna.
+
+        Antes cierra las que llevan más de `VENTANA_EN_CURSO` abiertas: son
+        corridas cuyo proceso murió sin cerrarlas y, dejadas como están,
+        bloquearían la siguiente carga para siempre.
+        """
+        limite = ahora_utc() - VENTANA_EN_CURSO
+        self._sesion.execute(
+            sa_update(AgroCorridaIngesta)
+            .where(
+                AgroCorridaIngesta.estado == EstadoCorrida.EN_CURSO.value,
+                AgroCorridaIngesta.cuando < limite,
+            )
+            .values(
+                estado=EstadoCorrida.FALLIDA.value,
+                mensaje=(
+                    "Interrumpida: el proceso que la ejecutaba terminó sin cerrarla. "
+                    "Vuelva a cargar el rango."
+                ),
+            )
+        )
+        return self._sesion.execute(
+            select(AgroCorridaIngesta)
+            .where(AgroCorridaIngesta.estado == EstadoCorrida.EN_CURSO.value)
+            .order_by(AgroCorridaIngesta.cuando.desc())
+            .limit(1)
+        ).scalar_one_or_none()
+
+    def exigir_sin_corrida_en_curso(self) -> None:
+        """Rechaza abrir otra carga mientras haya una corriendo (409)."""
+        activa = self.corrida_en_curso()
+        if activa is None:
+            return
+        segundos = int((ahora_utc() - activa.cuando).total_seconds())
+        raise ErrorConflicto(
+            f"Ya hay una carga en curso (corrida {activa.id}, iniciada hace {segundos} s). "
+            "Espere a que termine antes de lanzar otra.",
+            detalles={"corrida_id": activa.id},
+        )
+
     def listar_corridas(self, limite: int = 50) -> list[CorridaAgroSalida]:
         """Últimas corridas, de la más reciente a la más antigua."""
+        self.corrida_en_curso()
         corridas = self._sesion.execute(
             select(AgroCorridaIngesta).order_by(AgroCorridaIngesta.cuando.desc()).limit(limite)
         ).scalars()
@@ -485,6 +550,18 @@ class AgroIngestaService:
         ).scalar_one_or_none()
 
     # ── Interno ───────────────────────────────────────────────────────────────
+
+    def _tomar_candado(self) -> None:
+        """Espera el candado de ingesta hasta el fin de la transacción.
+
+        Solo existe en PostgreSQL; en SQLite —las pruebas— no hay concurrencia
+        que serializar.
+        """
+        if self._sesion.get_bind().dialect.name != "postgresql":
+            return
+        self._sesion.execute(
+            text("SELECT pg_advisory_xact_lock(:clave)"), {"clave": CLAVE_CANDADO_INGESTA}
+        )
 
     @staticmethod
     def _a_salida(

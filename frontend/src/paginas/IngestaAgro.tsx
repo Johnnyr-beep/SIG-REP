@@ -45,6 +45,10 @@ export function IngestaAgro() {
 
   const puedeCargar = tieneRol("ADMIN", "GERENTE", "ANALISTA");
   const ultima = corridas?.[0];
+  // Mientras una corrida esté abierta el botón se apaga: lanzar otra la pisaría
+  // (el servidor igualmente la rechaza con 409) y era lo que generaba las
+  // corridas «fallidas» que seguían a una completada.
+  const enCurso = corridas?.find((corrida) => corrida.estado === "EN_CURSO") ?? null;
 
   return (
     <div className="pila">
@@ -89,17 +93,30 @@ export function IngestaAgro() {
           </label>
           <button
             type="submit"
-            className="boton"
-            disabled={ejecutar.isPending || !puedeCargar}
+            className="boton boton--principal"
+            disabled={ejecutar.isPending || enCurso !== null || !puedeCargar}
             title={
-              puedeCargar
-                ? undefined
-                : "Requiere el rol ADMIN, GERENTE o ANALISTA."
+              !puedeCargar
+                ? "Requiere el rol ADMIN, GERENTE o ANALISTA."
+                : enCurso
+                  ? `La corrida ${enCurso.id} sigue en curso; espere a que termine.`
+                  : undefined
             }
           >
-            {ejecutar.isPending ? "Cargando…" : "Ejecutar ingesta"}
+            {ejecutar.isPending
+              ? "Enviando…"
+              : enCurso
+                ? "Carga en curso…"
+                : "Ejecutar ingesta"}
           </button>
         </form>
+
+        {enCurso ? (
+          <p className="aviso aviso--info" role="status">
+            La corrida {enCurso.id} ({enCurso.desde} → {enCurso.hasta}) está
+            cargando. La bitácora se actualiza sola cuando termine.
+          </p>
+        ) : null}
 
         <dl className="datos">
           <div>
