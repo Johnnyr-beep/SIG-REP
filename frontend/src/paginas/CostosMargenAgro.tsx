@@ -136,34 +136,36 @@ function TablaCostosAgro({
                               {(fila.productos?.length ?? 0) === 0 ? (
                                 <Vacio titulo="Sin productos en esta categoría" />
                               ) : (
-                                <table className="tabla tabla--costos">
-                                  <thead>
-                                    <tr>
-                                      <th scope="col">Producto</th>
-                                      <th scope="col" className="numero">Venta</th>
-                                      <th scope="col" className="numero">Kilos</th>
-                                      <th scope="col" className="numero">Venta kilo</th>
-                                      <th scope="col" className="numero">Costo</th>
-                                      <th scope="col" className="numero">Costo %</th>
-                                      <th scope="col" className="numero">Margen</th>
-                                      <th scope="col" className="numero">Margen %</th>
-                                    </tr>
-                                  </thead>
-                                  <tbody>
-                                    {fila.productos.map((producto) => (
-                                      <tr key={producto.clave}>
-                                        <th scope="row">{producto.nombre}</th>
-                                        <td className="numero">{dinero(producto.venta)}</td>
-                                        <td className="numero">{producto.kilos}</td>
-                                        <td className="numero">{producto.venta_por_kilo == null ? "—" : dinero(producto.venta_por_kilo)}</td>
-                                        <td className="numero">{producto.costo == null ? "—" : dinero(producto.costo)}</td>
-                                        <td className="numero">{producto.costo_porcentaje == null ? "—" : porcentaje(producto.costo_porcentaje)}</td>
-                                        <td className="numero">{producto.margen_valor == null ? "—" : dinero(producto.margen_valor)}</td>
-                                        <td className="numero">{producto.margen_porcentaje == null ? "—" : porcentaje(producto.margen_porcentaje)}</td>
+                                <div className="tabla-envoltorio matriz-categorias__detalle-tabla">
+                                  <table className="tabla tabla--costos">
+                                    <thead>
+                                      <tr>
+                                        <th scope="col">Producto</th>
+                                        <th scope="col" className="numero">Venta</th>
+                                        <th scope="col" className="numero">Kilos</th>
+                                        <th scope="col" className="numero">Venta kilo</th>
+                                        <th scope="col" className="numero">Costo</th>
+                                        <th scope="col" className="numero">Costo %</th>
+                                        <th scope="col" className="numero">Margen</th>
+                                        <th scope="col" className="numero">Margen %</th>
                                       </tr>
-                                    ))}
-                                  </tbody>
-                                </table>
+                                    </thead>
+                                    <tbody>
+                                      {fila.productos.map((producto) => (
+                                        <tr key={producto.clave}>
+                                          <th scope="row">{producto.nombre}</th>
+                                          <td className="numero">{dinero(producto.venta)}</td>
+                                          <td className="numero">{producto.kilos}</td>
+                                          <td className="numero">{producto.venta_por_kilo == null ? "—" : dinero(producto.venta_por_kilo)}</td>
+                                          <td className="numero">{producto.costo == null ? "—" : dinero(producto.costo)}</td>
+                                          <td className="numero">{producto.costo_porcentaje == null ? "—" : porcentaje(producto.costo_porcentaje)}</td>
+                                          <td className="numero">{producto.margen_valor == null ? "—" : dinero(producto.margen_valor)}</td>
+                                          <td className="numero">{producto.margen_porcentaje == null ? "—" : porcentaje(producto.margen_porcentaje)}</td>
+                                        </tr>
+                                      ))}
+                                    </tbody>
+                                  </table>
+                                </div>
                               )}
                             </td>
                           </tr>
