@@ -384,10 +384,21 @@ compañía 3 (verificado el 30-nov-2026):
 |---|---|---|
 | `GET /carnes-frias/productos` | `empresa`, `q` (≥ 1 carácter), `fecha`, `lista` | `codigo`, `descripcion`, `referencia`, `um`, `maneja_lote`; máx. 40 filas. `q` casa también por **referencia** (`1001` → LOMO FINO y también `11001`) |
 | `GET /carnes-frias/bodegas` | `empresa`, `co` | Bodegas del centro; Planta tiene 12, Montería 2 |
-| `GET /carnes-frias/detalle-item` | `empresa`, `co`, **`bodega`**, `item` (= `codigo`, no la referencia), `fecha`, `lista`, `lote?` | `existencia`, `costo_promedio`, `precio_venta`, `tiene_costo`, `incluye_impuestos`, `valoracion_costo`, `avisos` |
+| `GET /carnes-frias/detalle-item` | `empresa`, `co`, **`bodega`**, `item` (= `codigo`, no la referencia), `fecha` (**solo hoy**), `lista`, `lote?` | `existencia`, `costo_promedio`, `precio_venta`, `tiene_costo`, `incluye_impuestos`, `valoracion_costo`, `avisos` |
+| `GET /ventas/movimientos-inventario` | `fecha_inicio`, `fecha_fin`, `compania`, `item?`, `bodega?`, `tipo_docto?`, `format=csv` | El **kardex** (t470): `Fecha`, `CO_Docto`, `Tipo_Docto`, `Nro_Docto`, `Bodega`, `Item`, `Referencia`, `Naturaleza` (Entrada/Salida), `Cantidad` y `Costo_Total` con signo. Nov-2026: 47 085 filas, 6,7 MB, 19 s |
 
 Lo que hay que saber antes de usarlos:
 
+- **`detalle-item` solo responde con `fecha` igual a hoy**: una fecha pasada
+  devuelve 400 «La existencia y el costo solo estan disponibles al corte de
+  hoy». No sirve para reconstruir historia; por eso SIGREP guarda una foto
+  diaria.
+- Tipos de documento del kardex en nov-2026: `RMV` remisión de venta (salida),
+  `EIN` entrada de inventario/producción, `EXC`/`EAC`/`ESP`/`EDB`/`EDP`/`ESB`
+  otras entradas, `DEV` devolución, `TRA`/`TRB`/`TRE` **traslados entre
+  bodegas** (una salida y una entrada por el mismo costo), `SAL` salida, `STR`/
+  `ETR` salida/entrada por traslado, `AJI`/`AJS` ajustes. El «último costo de
+  ingreso» de SIGREP toma la última entrada que **no** sea traslado.
 - **`bodega` es obligatoria** (422 sin ella) y **el costo cambia con la bodega**:
   LOMO FINO al 30-nov valía $35 000/kg en canales, $51 258 en proceso y $70 517
   en planta TAT. Sobre los 188 productos vendidos en Planta en noviembre,
@@ -409,6 +420,28 @@ que Costos y margen pone al lado del costo de facturación. El costo de la t470
 resultó coherente con estas bodegas en la mayoría de productos (±5 %) y ahí donde
 no lo es —LOMO FINO facturado a $737/kg en una línea— la diferencia queda
 marcada para revisarla en SIESA. Ver «Costos de inventario» en `API.md`.
+
+### 4.7 Petición nueva: dos ítems de servicio que `/ventas/agropecuaria` no entrega
+
+Comprobado el 1-dic-2026 contra la exportación directa de SIESA del mes de
+noviembre (`info1.xlsx`, 15 287 líneas): `GET /ventas/agropecuaria` devuelve
+**exactamente** lo mismo que SIGREP tiene cargado (BIENES $9 565 405 318,
+SERVICIOS $2 523 671 038, IMPUESTO $564 524 926), pero el Excel trae
+**$2 581 197 750** de servicios. La diferencia, $57 526 712, son dos ítems que
+**no aparecen en ninguna fila de la respuesta de la API**, ni en
+`vendedor-acumulada` ni en `canales-vendedor`:
+
+| Ref | Ítem | Venta nov-2026 | Cantidad |
+|---|---|---:|---:|
+| 99031 | SERVICIO GRAVADO ALQUILER DE CANASTILLA | $31 746 734 | 21 519 |
+| 99086 | S. ARRIENDO CANASTILLA LOGÍSTICA | $25 779 978 | 114 987 |
+
+El 99030 (SERVICIO GRABADO ALQUILER DE CANASTILLA, $39 926 354) sí viene y
+cuadra al peso. **La pregunta:** ¿qué condición de la consulta deja fuera a
+99031 y 99086 (tipo de documento, criterio del ítem, bodega), y puede quitarse
+para que el endpoint entregue toda la facturación de servicios? SIGREP no
+compensa la diferencia: carga lo que la API devuelve y la pantalla de servicios
+queda corta en esos dos ítems hasta que se corrija en el origen.
 
 ---
 

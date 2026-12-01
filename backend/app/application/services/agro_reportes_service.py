@@ -414,14 +414,15 @@ class AgroReportesService:
             ctx.fecha_corte,
         )
 
-        # Foto de costos de inventario que manda para este corte, y kilos por
-        # (centro, producto) para ponderar el costo de cada centro.
+        # Foto de costos de inventario que manda para este corte, último costo de
+        # ingreso por producto, y kilos por (centro, producto) para ponderar.
         costos_srv = AgroCostosService(self._sesion, settings=self._settings)
         fecha_foto = costos_srv.fecha_foto(ctx.fecha_corte)
         foto = costos_srv.costos_de_foto(fecha_foto) if fecha_foto is not None else {}
         inventario_por_item = AgroCostosService.agrupar_por_item(foto)
+        ultimos_por_item = costos_srv.ultimos_costos()
         kilos_centro_item: dict[int, dict[int, Decimal]] = defaultdict(dict)
-        if foto:
+        if foto or ultimos_por_item:
             for (centro_id, item_id), totales_ci in self._agregar(
                 ctx,
                 [
@@ -433,6 +434,33 @@ class AgroReportesService:
         umbral = Decimal(str(self._settings.agro_costos_umbral_alerta))
         productos_con_costo: set[int] = set()
         productos_sin_costo: set[int] = set()
+
+        def ultimo_costo(item_id: int) -> tuple[Decimal | None, date | None]:
+            """Último costo de ingreso del producto, ponderado por los kilos
+            vendidos en cada centro (o el promedio simple si no vendió kilos), y
+            la fecha de ingreso más reciente entre los centros."""
+            por_centro = ultimos_por_item.get(item_id)
+            if not por_centro:
+                return None, None
+            kilos_por_centro = kilos_centro_item.get(item_id, {})
+            total = CERO
+            peso = CERO
+            fecha_max: date | None = None
+            for centro_id, registro in por_centro.items():
+                kilos = kilos_por_centro.get(centro_id, CERO)
+                if kilos <= 0:
+                    continue
+                total += kilos * registro.costo_unitario
+                peso += kilos
+                if fecha_max is None or registro.fecha > fecha_max:
+                    fecha_max = registro.fecha
+            if peso <= 0:
+                registros = list(por_centro.values())
+                total = sum((r.costo_unitario for r in registros), CERO)
+                peso = Decimal(len(registros))
+                fecha_max = max(r.fecha for r in registros)
+            costo = dividir(total, peso)
+            return (redondear_no_nulo(costo, 2) if costo is not None else None), fecha_max
 
         def complemento_inventario(item_id: int, totales: TotalesAgro) -> _Inventario:
             """Costo de inventario y precio de lista del producto, ponderados por
@@ -517,6 +545,9 @@ class AgroReportesService:
             inventario = (
                 complemento_inventario(item_id, totales) if item_id is not None else _Inventario()
             )
+            ultimo_kilo, ultimo_fecha = (
+                ultimo_costo(item_id) if item_id is not None else (None, None)
+            )
             return FilaCostoAgro(
                 clave=clave,
                 nombre=nombre,
@@ -539,6 +570,8 @@ class AgroReportesService:
                 precio_lista_kilo=inventario.precio_kilo,
                 diferencia_costo=inventario.diferencia,
                 alerta_costo=inventario.alerta,
+                ultimo_costo_kilo=ultimo_kilo,
+                ultimo_costo_fecha=ultimo_fecha,
             )
 
         consolidado = TotalesAgro()

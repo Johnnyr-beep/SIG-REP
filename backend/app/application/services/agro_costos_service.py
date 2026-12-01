@@ -31,7 +31,7 @@ from collections import defaultdict
 from collections.abc import Iterable
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
 from time import perf_counter
 
@@ -44,10 +44,15 @@ from app.infrastructure.fuentes.agro_costos import (
     DetalleItemSiesa,
     FuenteCostosAgro,
     FuenteCostosSiesa,
+    MovimientoInventario,
     ProductoSiesa,
 )
 from app.infrastructure.fuentes.agropecuaria import ConfiguracionAgro, ErrorFuenteAgro
-from app.infrastructure.models.agro_costos import AgroCostoInventario, AgroItemSiesa
+from app.infrastructure.models.agro_costos import (
+    AgroCostoInventario,
+    AgroItemSiesa,
+    AgroUltimoCostoEntrada,
+)
 from app.infrastructure.models.agro_dimensiones import AgroDimension
 from app.infrastructure.models.agro_venta import AgroVentaLinea
 from app.infrastructure.models.mixins import ahora_utc
@@ -84,6 +89,7 @@ class _Conteo:
     con_costo: int = 0
     sin_costo: int = 0
     sin_codigo: int = 0
+    ultimo_costo: int = 0
     errores: int = 0
     detalle_errores: list[str] = field(default_factory=list)
 
@@ -109,7 +115,14 @@ class AgroCostosService:
     # ── Captura ───────────────────────────────────────────────────────────────
 
     def capturar(self, fecha: date, desde: date, hasta: date) -> ResultadoCapturaCostosSalida:
-        """Toma la foto de `fecha` para lo vendido entre `desde` y `hasta`."""
+        """Toma la foto de `fecha` para lo vendido entre `desde` y `hasta`, y
+        actualiza el último costo de ingreso de esos productos con el kardex.
+
+        Las dos lecturas son independientes: si una falla, la otra se guarda
+        igual y el motivo queda en `detalle_errores`. La foto solo se puede
+        tomar **hoy** (`detalle-item` no responde para fechas pasadas); el
+        kardex sí acepta cualquier rango.
+        """
         inicio = perf_counter()
         bodegas_preferidas = self._settings.agro_bodegas_por_centro
         lista = self._settings.agro_costos_lista
@@ -122,25 +135,40 @@ class AgroCostosService:
 
         fuente = self._fuente_efectiva()
         try:
-            codigos = self._resolver_codigos(fuente, pendientes, fecha, conteo)
-            orden_bodegas = self._orden_bodegas(
-                fuente, {p.co for p in pendientes}, bodegas_preferidas
-            )
-            con_codigo = [p for p in pendientes if p.item_id in codigos]
-
-            def consultar(p: _Pendiente) -> _Capturado:
-                return self._consultar(
-                    fuente, p, codigos[p.item_id], orden_bodegas.get(p.co, []), fecha
+            try:
+                conteo.ultimo_costo = self._actualizar_ultimo_costo(
+                    fuente, pendientes, desde, hasta
                 )
+            except ErrorFuenteAgro as exc:
+                conteo.anotar_error(f"kardex: {exc.mensaje}")
 
-            with ThreadPoolExecutor(max_workers=self._settings.agro_costos_hilos) as hilos:
-                capturados = list(hilos.map(consultar, con_codigo))
+            if fecha < date.today():
+                conteo.anotar_error(
+                    "foto: detalle-item solo responde al corte de hoy; "
+                    f"no se tomó la foto del {fecha.isoformat()}"
+                )
+                capturados: list[_Capturado] = []
+            else:
+                codigos = self._resolver_codigos(fuente, pendientes, fecha, conteo)
+                orden_bodegas = self._orden_bodegas(
+                    fuente, {p.co for p in pendientes}, bodegas_preferidas
+                )
+                con_codigo = [p for p in pendientes if p.item_id in codigos]
+
+                def consultar(p: _Pendiente) -> _Capturado:
+                    return self._consultar(
+                        fuente, p, codigos[p.item_id], orden_bodegas.get(p.co, []), fecha
+                    )
+
+                with ThreadPoolExecutor(max_workers=self._settings.agro_costos_hilos) as hilos:
+                    capturados = list(hilos.map(consultar, con_codigo))
         finally:
             cerrar = getattr(fuente, "cerrar", None)
             if self._fuente is None and callable(cerrar):
                 cerrar()
 
-        self._guardar(fecha, capturados, lista, conteo)
+        if capturados:
+            self._guardar(fecha, capturados, lista, conteo)
         resultado = self._resultado(fecha, desde, hasta, conteo, inicio)
         logger.info(
             "agro_costos_capturados",
@@ -149,10 +177,67 @@ class AgroCostosService:
             con_costo=resultado.con_costo,
             sin_costo=resultado.sin_costo,
             sin_codigo=resultado.sin_codigo,
+            ultimo_costo=resultado.ultimo_costo,
             errores=resultado.errores,
             duracion_ms=resultado.duracion_ms,
         )
         return resultado
+
+    def _actualizar_ultimo_costo(
+        self, fuente: FuenteCostosAgro, pendientes: list[_Pendiente], desde: date, hasta: date
+    ) -> int:
+        """Guarda el último ingreso real de cada (producto, centro) vendido.
+
+        Lee el kardex desde **un mes antes** de `desde` hasta `hasta`: el último
+        ingreso de un producto suele ser anterior al día en que se vende, y un
+        rango de un solo día no lo encontraría. Se queda, por producto y
+        centro, con la entrada más reciente que no sea traslado. Solo
+        **avanza**: una fila guardada con fecha posterior no se pisa, para que
+        recapturar un mes viejo no retroceda el costo vigente. Devuelve cuántos
+        productos quedaron con último costo.
+        """
+        inicio_kardex = (desde.replace(day=1) - timedelta(days=1)).replace(day=1)
+        movimientos = fuente.movimientos(inicio_kardex, hasta)
+        por_co_item: dict[tuple[str, str], MovimientoInventario] = {}
+        for mov in movimientos:
+            if not mov.es_ingreso_real or mov.costo_unitario is None or mov.costo_unitario <= 0:
+                continue
+            clave = (mov.co, mov.referencia)
+            actual = por_co_item.get(clave)
+            if actual is None or (mov.fecha, mov.nro_docto) > (actual.fecha, actual.nro_docto):
+                por_co_item[clave] = mov
+
+        existentes = {
+            (fila.item_id, fila.centro_id): fila
+            for fila in self._sesion.execute(select(AgroUltimoCostoEntrada)).scalars()
+        }
+        ahora = ahora_utc()
+        items_con_costo: set[int] = set()
+        for p in pendientes:
+            ultimo = por_co_item.get((p.co, p.referencia))
+            if ultimo is None or ultimo.costo_unitario is None:
+                continue
+            items_con_costo.add(p.item_id)
+            fila = existentes.get((p.item_id, p.centro_id))
+            if fila is not None and (fila.fecha, fila.nro_docto) >= (
+                ultimo.fecha,
+                ultimo.nro_docto,
+            ):
+                continue
+            if fila is None:
+                fila = AgroUltimoCostoEntrada(item_id=p.item_id, centro_id=p.centro_id)
+                self._sesion.add(fila)
+                existentes[(p.item_id, p.centro_id)] = fila
+            fila.fecha = ultimo.fecha
+            fila.bodega = ultimo.bodega[:20]
+            fila.tipo_docto = ultimo.tipo_docto[:10]
+            fila.nro_docto = ultimo.nro_docto
+            fila.cantidad = ultimo.cantidad
+            fila.costo_total = ultimo.costo_total
+            fila.costo_unitario = ultimo.costo_unitario.quantize(Decimal("0.01"))
+            fila.actualizado_en = ahora
+        self._sesion.flush()
+        return len(items_con_costo)
 
     def _fuente_efectiva(self) -> FuenteCostosAgro:
         if self._fuente is not None:
@@ -329,6 +414,7 @@ class AgroCostosService:
             con_costo=conteo.con_costo,
             sin_costo=conteo.sin_costo,
             sin_codigo=conteo.sin_codigo,
+            ultimo_costo=conteo.ultimo_costo,
             errores=conteo.errores,
             duracion_ms=int((perf_counter() - inicio) * 1000),
             bodegas=self._settings.agro_bodegas_por_centro,
@@ -393,4 +479,11 @@ class AgroCostosService:
         por_item: dict[int, dict[int, AgroCostoInventario]] = defaultdict(dict)
         for (item_id, centro_id), fila in costos.items():
             por_item[item_id][centro_id] = fila
+        return por_item
+
+    def ultimos_costos(self) -> dict[int, dict[int, AgroUltimoCostoEntrada]]:
+        """`item_id → {centro_id → último ingreso}` de todos los productos."""
+        por_item: dict[int, dict[int, AgroUltimoCostoEntrada]] = defaultdict(dict)
+        for fila in self._sesion.execute(select(AgroUltimoCostoEntrada)).scalars():
+            por_item[fila.item_id][fila.centro_id] = fila
         return por_item

@@ -286,6 +286,10 @@ export interface FilaCostoAgro {
   diferencia_costo: string | null;
   /** La diferencia supera el umbral configurado: revisar el costo en SIESA. */
   alerta_costo: boolean;
+  /** Último costo de ingreso real (kardex, sin traslados), $/kg; solo en filas de producto. */
+  ultimo_costo_kilo: string | null;
+  /** Fecha de ese ingreso (ISO). */
+  ultimo_costo_fecha: string | null;
   productos: FilaCostoAgro[];
 }
 
@@ -318,6 +322,8 @@ export interface ResultadoCapturaCostosAgro {
   con_costo: number;
   sin_costo: number;
   sin_codigo: number;
+  /** Productos que quedaron con último costo de ingreso tras leer el kardex. */
+  ultimo_costo: number;
   errores: number;
   duracion_ms: number;
   bodegas: Record<string, string>;

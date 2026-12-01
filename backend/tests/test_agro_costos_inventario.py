@@ -26,10 +26,15 @@ from app.domain.enums import Medida
 from app.infrastructure.fuentes.agro_costos import (
     BodegaSiesa,
     DetalleItemSiesa,
+    MovimientoInventario,
     ProductoSiesa,
 )
 from app.infrastructure.fuentes.agropecuaria import ErrorFuenteAgro
-from app.infrastructure.models.agro_costos import AgroCostoInventario, AgroItemSiesa
+from app.infrastructure.models.agro_costos import (
+    AgroCostoInventario,
+    AgroItemSiesa,
+    AgroUltimoCostoEntrada,
+)
 from app.infrastructure.models.agro_dimensiones import AgroDimension
 from app.infrastructure.models.agro_venta import AgroVentaLinea
 from app.infrastructure.models.agro_vocabulario import TipoDimension
@@ -37,6 +42,8 @@ from tests.conftest import PERIODO
 
 ANIO, MES = (int(parte) for parte in PERIODO.split("-"))
 DIA = date(ANIO, MES, 5)
+#: detalle-item solo responde al corte de hoy: la foto siempre se toma hoy.
+HOY = date.today()
 PLANTA = "301"
 
 
@@ -47,8 +54,10 @@ class FuenteFalsa:
     productos_por_ref: dict[str, ProductoSiesa]
     bodegas_por_co: dict[str, list[BodegaSiesa]]
     detalles: dict[tuple[str, str], DetalleItemSiesa]
+    kardex: list[MovimientoInventario] = field(default_factory=list)
     llamadas: list[tuple[str, str, str]] = field(default_factory=list)
     fallar_detalle_de: set[str] = field(default_factory=set)
+    fallar_kardex: bool = False
 
     def productos(self, consulta: str, fecha: date) -> list[ProductoSiesa]:
         # Como la API real: casa por subcadena, así que «1001» también trae «11001».
@@ -56,6 +65,11 @@ class FuenteFalsa:
 
     def bodegas(self, co: str) -> list[BodegaSiesa]:
         return self.bodegas_por_co.get(co, [])
+
+    def movimientos(self, desde: date, hasta: date) -> list[MovimientoInventario]:
+        if self.fallar_kardex:
+            raise ErrorFuenteAgro("La API de SIESA respondió 503 en movimientos-inventario.")
+        return [m for m in self.kardex if desde <= m.fecha <= hasta]
 
     def detalle_item(self, co: str, bodega: str, codigo: str, fecha: date) -> DetalleItemSiesa:
         self.llamadas.append((co, bodega, codigo))
@@ -149,6 +163,32 @@ def venta_agro(sesion: Session) -> dict[str, AgroDimension]:
     return {"centro": centro, "lomo": lomo, "canal": canal, "servicio": servicio}
 
 
+def _mov(
+    fecha: date,
+    tipo: str,
+    nro: int,
+    bodega: str,
+    codigo: str,
+    ref: str,
+    naturaleza: str,
+    cant: str,
+    costo: str,
+) -> MovimientoInventario:
+    return MovimientoInventario(
+        fecha=fecha,
+        co=PLANTA,
+        tipo_docto=tipo,
+        nro_docto=nro,
+        bodega=bodega,
+        codigo=codigo,
+        referencia=ref,
+        descripcion="",
+        naturaleza=naturaleza,
+        cantidad=Decimal(cant),
+        costo_total=Decimal(costo),
+    )
+
+
 def _fuente() -> FuenteFalsa:
     return FuenteFalsa(
         productos_por_ref={
@@ -173,6 +213,23 @@ def _fuente() -> FuenteFalsa:
             ("30102", "108"): _detalle("30102", "108", "-1300.18"),
             ("30101", "108"): _detalle("30101", "108", "8374"),
         },
+        kardex=[
+            # LOMO FINO: entrada real el 2, traslado el 4 (no cuenta aunque sea
+            # posterior) y otra entrada real el 3 con número de documento mayor.
+            _mov(date(ANIO, MES, 2), "EIN", 100, "30110", "1", "1001", "Entrada", "20", "800000"),
+            _mov(
+                date(ANIO, MES, 3), "EIN", 105, "30110", "1", "1001", "Entrada", "17.7", "815102.70"
+            ),
+            _mov(date(ANIO, MES, 4), "TRB", 900, "30103", "1", "1001", "Entrada", "17.7", "999999"),
+            _mov(date(ANIO, MES, 4), "RMV", 901, "30103", "1", "1001", "Salida", "-4.4", "-199738"),
+            # CANAL: dos entradas el mismo día; manda el número de documento mayor.
+            _mov(
+                date(ANIO, MES, 5), "EIN", 200, "30101", "108", "2003", "Entrada", "69.4", "610720"
+            ),
+            _mov(date(ANIO, MES, 5), "EIN", 201, "30101", "108", "2003", "Entrada", "80", "720000"),
+            # Entrada con costo cero: no vale como último costo.
+            _mov(date(ANIO, MES, 6), "EIN", 300, "30101", "108", "2003", "Entrada", "10", "0"),
+        ],
     )
 
 
@@ -190,7 +247,7 @@ def test_la_captura_usa_la_bodega_preferida_y_respalda_en_la_primera_con_costo(
 ) -> None:
     fuente = _fuente()
 
-    resultado = AgroCostosService(sesion, fuente=fuente).capturar(DIA, DIA, DIA)
+    resultado = AgroCostosService(sesion, fuente=fuente).capturar(HOY, DIA, DIA)
 
     assert resultado.productos == 2, "el servicio no tiene inventario y no se consulta"
     assert resultado.con_costo == 2
@@ -224,7 +281,7 @@ def test_un_error_de_la_api_en_un_producto_no_tumba_la_captura(
     fuente = _fuente()
     fuente.fallar_detalle_de.add("108")
 
-    resultado = AgroCostosService(sesion, fuente=fuente).capturar(DIA, DIA, DIA)
+    resultado = AgroCostosService(sesion, fuente=fuente).capturar(HOY, DIA, DIA)
 
     assert resultado.con_costo == 1
     assert resultado.errores == 1
@@ -267,26 +324,26 @@ def test_repetir_la_captura_del_mismo_dia_reemplaza_la_foto_sin_duplicar(
     fuente.detalles[("30202", "1")] = _detalle("30202", "1", "47891.46")
 
     servicio = AgroCostosService(sesion, fuente=fuente)
-    primera = servicio.capturar(DIA, DIA, DIA)
-    servicio.capturar(DIA, DIA, DIA)
+    primera = servicio.capturar(HOY, DIA, DIA)
+    servicio.capturar(HOY, DIA, DIA)
 
     assert (primera.productos, primera.con_costo, primera.sin_costo) == (2, 2, 0)
     assert len(sesion.execute(select(AgroCostoInventario)).scalars().all()) == 3
     estado = servicio.estado()
-    assert (estado.fecha, estado.productos, estado.con_costo) == (DIA, 2, 2)
+    assert (estado.fecha, estado.productos, estado.con_costo) == (HOY, 2, 2)
 
 
 def test_costos_margen_pone_el_costo_de_inventario_al_lado_del_de_facturacion(
     sesion: Session, venta_agro: dict[str, AgroDimension], bodega_preferida: None
 ) -> None:
-    AgroCostosService(sesion, fuente=_fuente()).capturar(DIA, DIA, DIA)
+    AgroCostosService(sesion, fuente=_fuente()).capturar(HOY, DIA, DIA)
 
     respuesta = AgroReportesService(sesion).costos_margen(
         FiltrosAgro(periodo=PERIODO, hasta=date(ANIO, MES, 28), medida=Medida.VALOR)
     )
 
     assert respuesta.costo_inventario is not None
-    assert respuesta.costo_inventario.fecha == DIA
+    assert respuesta.costo_inventario.fecha == HOY
     assert respuesta.costo_inventario.productos_con_costo == 2
     por_clave = {fila.clave: fila for fila in respuesta.productos}
 
@@ -299,25 +356,79 @@ def test_costos_margen_pone_el_costo_de_inventario_al_lado_del_de_facturacion(
     assert lomo.precio_lista_kilo == Decimal("58000.00")
     assert lomo.diferencia_costo == Decimal("0.8112")  # +81 % frente a t470
     assert lomo.alerta_costo is True
+    # Último ingreso real: la EIN del día 3 (815 102,70 ÷ 17,7 kg); el traslado
+    # TRB del día 4, aunque posterior, no cuenta.
+    assert lomo.ultimo_costo_kilo == Decimal("46051.00")
+    assert lomo.ultimo_costo_fecha == date(ANIO, MES, 3)
 
     canal = por_clave["2003"]
     assert canal.costo_inventario_kilo == Decimal("8374.00")
     assert canal.diferencia_costo == Decimal("-0.0217")  # −2,2 %: dentro del umbral
     assert canal.alerta_costo is False
+    # Dos EIN el mismo día: manda el documento 201 (720 000 ÷ 80 = 9 000); la
+    # del día 6 con costo cero no vale.
+    assert canal.ultimo_costo_kilo == Decimal("9000.00")
+    assert canal.ultimo_costo_fecha == date(ANIO, MES, 5)
 
     servicio = por_clave["99007"]
     assert servicio.costo_inventario_kilo is None
+    assert servicio.ultimo_costo_kilo is None
     assert servicio.alerta_costo is False
 
     # Los ejes que no son producto no llevan la columna.
     assert respuesta.consolidado.costo_inventario_kilo is None
+    assert respuesta.consolidado.ultimo_costo_kilo is None
     assert all(c.costo_inventario_kilo is None for c in respuesta.centros)
     # Los productos anidados en su categoría sí.
     bienes = next(c for c in respuesta.categorias if c.clave == "BIENES")
-    assert {p.clave: p.costo_inventario_kilo for p in bienes.productos} == {
-        "1001": Decimal("51258.30"),
-        "2003": Decimal("8374.00"),
+    assert {p.clave: p.ultimo_costo_kilo for p in bienes.productos} == {
+        "1001": Decimal("46051.00"),
+        "2003": Decimal("9000.00"),
     }
+
+
+def test_el_ultimo_costo_solo_avanza_y_un_kardex_caido_no_tumba_la_captura(
+    sesion: Session, venta_agro: dict[str, AgroDimension], bodega_preferida: None
+) -> None:
+    fuente = _fuente()
+    servicio = AgroCostosService(sesion, fuente=fuente)
+    primera = servicio.capturar(HOY, DIA, DIA)
+    assert primera.ultimo_costo == 2
+    assert primera.errores == 0
+
+    # Recapturar un rango anterior con un ingreso más viejo no retrocede el costo.
+    fuente.kardex = [
+        _mov(date(ANIO, MES, 1), "EIN", 50, "30110", "1", "1001", "Entrada", "10", "100000")
+    ]
+    servicio.capturar(HOY, date(ANIO, MES, 1), date(ANIO, MES, 1))
+    fila = sesion.execute(
+        select(AgroUltimoCostoEntrada).where(
+            AgroUltimoCostoEntrada.item_id == venta_agro["lomo"].id
+        )
+    ).scalar_one()
+    assert (fila.fecha, fila.nro_docto, fila.costo_unitario) == (
+        date(ANIO, MES, 3),
+        105,
+        Decimal("46051.00"),
+    )
+
+    # Si el kardex falla, la foto se toma igual y el motivo queda anotado.
+    fuente.fallar_kardex = True
+    resultado = servicio.capturar(HOY, DIA, DIA)
+    assert resultado.con_costo == 2
+    assert resultado.errores == 1
+    assert "kardex" in resultado.detalle_errores[0]
+
+
+def test_una_foto_pedida_para_una_fecha_pasada_no_se_toma_pero_el_kardex_si(
+    sesion: Session, venta_agro: dict[str, AgroDimension], bodega_preferida: None
+) -> None:
+    resultado = AgroCostosService(sesion, fuente=_fuente()).capturar(DIA, DIA, DIA)
+    assert resultado.con_costo == 0
+    assert resultado.ultimo_costo == 2
+    assert resultado.errores == 1
+    assert "solo responde al corte de hoy" in resultado.detalle_errores[0]
+    assert sesion.execute(select(AgroCostoInventario)).scalars().all() == []
 
 
 def test_sin_foto_el_reporte_sigue_igual_y_declara_que_no_hay_costo_de_inventario(
@@ -331,11 +442,26 @@ def test_sin_foto_el_reporte_sigue_igual_y_declara_que_no_hay_costo_de_inventari
 
 
 def test_para_un_corte_manda_la_ultima_foto_anterior_o_la_primera_si_no_hay(
-    sesion: Session, venta_agro: dict[str, AgroDimension], bodega_preferida: None
+    sesion: Session, venta_agro: dict[str, AgroDimension]
 ) -> None:
+    """Lectura pura de base: las fotos se siembran directamente porque la API
+    solo deja tomarlas al corte de hoy."""
+    for dia in (10, 20):
+        sesion.add(
+            AgroCostoInventario(
+                fecha=date(ANIO, MES, dia),
+                item_id=venta_agro["lomo"].id,
+                centro_id=venta_agro["centro"].id,
+                bodega="30103",
+                tiene_costo=True,
+                costo_promedio=Decimal("50000"),
+                precio_lista=None,
+                existencia=None,
+                lista="001",
+            )
+        )
+    sesion.flush()
     servicio = AgroCostosService(sesion, fuente=_fuente())
-    servicio.capturar(date(ANIO, MES, 10), DIA, DIA)
-    servicio.capturar(date(ANIO, MES, 20), DIA, DIA)
 
     assert servicio.fecha_foto(date(ANIO, MES, 15)) == date(ANIO, MES, 10)
     assert servicio.fecha_foto(date(ANIO, MES, 25)) == date(ANIO, MES, 20)

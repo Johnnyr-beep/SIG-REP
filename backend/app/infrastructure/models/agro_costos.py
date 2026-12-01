@@ -73,3 +73,31 @@ class AgroCostoInventario(Base):
     existencia: Mapped[Decimal | None] = mapped_column(Kilos)
     lista: Mapped[str] = mapped_column(String(10), nullable=False)
     capturado_en: Mapped[datetime] = mapped_column(UtcDateTime, default=ahora_utc, nullable=False)
+
+
+class AgroUltimoCostoEntrada(Base):
+    """El último ingreso real de un producto en un centro, según el kardex.
+
+    Una fila por `(item, centro)` que se **sobrescribe** cuando aparece un
+    ingreso más reciente: no es histórico, es «el último costo al que entró».
+    Ingreso real = entrada de inventario que no es traslado entre bodegas
+    (`TIPOS_TRASLADO`); mover LOMO FINO de proceso a planta no es comprarlo.
+    """
+
+    __tablename__ = "agro_ultimo_costo_entrada"
+    __table_args__ = (
+        UniqueConstraint("item_id", "centro_id", name="uq_agro_ultimo_costo_item_centro"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    item_id: Mapped[int] = mapped_column(ForeignKey("agro_dimensiones.id"), nullable=False)
+    centro_id: Mapped[int] = mapped_column(ForeignKey("agro_dimensiones.id"), nullable=False)
+    fecha: Mapped[date] = mapped_column(Date, nullable=False)
+    bodega: Mapped[str] = mapped_column(String(20), nullable=False)
+    tipo_docto: Mapped[str] = mapped_column(String(10), nullable=False)
+    nro_docto: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    cantidad: Mapped[Decimal] = mapped_column(Kilos, nullable=False)
+    costo_total: Mapped[Decimal] = mapped_column(Dinero, nullable=False)
+    #: `costo_total ÷ cantidad`, redondeado a dos decimales.
+    costo_unitario: Mapped[Decimal] = mapped_column(Dinero, nullable=False)
+    actualizado_en: Mapped[datetime] = mapped_column(UtcDateTime, default=ahora_utc, nullable=False)

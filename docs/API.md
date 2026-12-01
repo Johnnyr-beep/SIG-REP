@@ -676,22 +676,37 @@ GET    /agro/costos-inventario/estado
        -> {fecha, capturado_en, productos, con_costo, bodegas, lista}
 POST   /agro/costos-inventario/capturar?desde=&hasta=[&fecha=]  (ANALISTA)
        -> {fecha, desde, hasta, productos, con_costo, sin_costo, sin_codigo,
-           errores, duracion_ms, bodegas, lista, detalle_errores}
+           ultimo_costo, errores, duracion_ms, bodegas, lista, detalle_errores}
 ```
 
-Foto del **costo promedio de inventario** y del **precio de lista** de cada
-producto vendido en el rango, pedida a la API de consulta
-(`/carnes-frias/detalle-item`, que responde para la compañía 3). Se toma sola al
-terminar cada ingesta, valorada al último día cargado, y a mano desde aquí. La
-petición manual espera a SIESA: unos cientos de productos tardan menos de un
-minuto.
+Dos lecturas de SIESA por cada producto vendido en el rango, independientes
+entre sí: el **kardex** (`/ventas/movimientos-inventario`, una descarga CSV
+por rango) para el último costo de ingreso, y la foto del **costo promedio de
+inventario** y el **precio de lista** (`/carnes-frias/detalle-item`, que
+responde para la compañía 3 y solo al corte de hoy). Se toman solas al
+terminar cada ingesta y a mano desde aquí. La petición manual espera a SIESA:
+unos cientos de productos tardan menos de un minuto.
 
 **Complementa, no reemplaza**, el costo de facturación: `/agro/costos-margen`
 sigue calculando el margen con `TotalCosto` de la t470 y, en las filas de
-producto, añade `costo_inventario_kilo`, `costo_inventario`,
-`precio_lista_kilo`, `diferencia_costo` y `alerta_costo` (la diferencia supera
-`SIGREP_AGRO_COSTOS_UMBRAL_ALERTA`, 15 % por defecto). La respuesta lleva en
-`costo_inventario` la foto usada: la última igual o anterior al corte.
+producto, añade:
+
+- `ultimo_costo_kilo` y `ultimo_costo_fecha`: costo unitario y fecha del
+  **último ingreso real** del producto al inventario según el kardex
+  (`/ventas/movimientos-inventario`): la entrada más reciente que no sea un
+  traslado entre bodegas (`TRA`/`TRB`/`TRE`), en cualquier bodega del centro,
+  `costo_total ÷ cantidad`. Ponderado por los kilos vendidos cuando el producto
+  se vende en los dos centros. Es lo que la pantalla muestra como «Último
+  costo»; el kardex se lee desde un mes antes del rango y el valor guardado
+  solo avanza en el tiempo.
+- `costo_inventario_kilo`, `costo_inventario`, `precio_lista_kilo`,
+  `diferencia_costo` y `alerta_costo` (la diferencia supera
+  `SIGREP_AGRO_COSTOS_UMBRAL_ALERTA`, 15 % por defecto), de la foto de
+  `detalle-item`. Siguen en la API pero la pantalla ya no los pinta. La
+  respuesta lleva en `costo_inventario` la foto usada: la última igual o
+  anterior al corte. **`detalle-item` solo responde al corte de hoy**: una
+  captura pedida para una fecha pasada actualiza el último costo pero no
+  toma la foto, y lo dice en `detalle_errores`.
 
 La bodega manda: el costo cambia hasta el doble entre bodegas del mismo centro.
 `SIGREP_AGRO_COSTOS_BODEGAS` (`301:30103,302:30202` por defecto) fija la

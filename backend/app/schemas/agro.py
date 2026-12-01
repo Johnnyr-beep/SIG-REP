@@ -330,6 +330,11 @@ class FilaCostoAgro(EsquemaBase):
     diferencia_costo: DecimalStr | None = None
     #: La diferencia supera `SIGREP_AGRO_COSTOS_UMBRAL_ALERTA`: revisar en SIESA.
     alerta_costo: bool = False
+    #: Último costo de ingreso real del producto (kardex, sin traslados), por
+    #: kilo, ponderado por los kilos vendidos en cada centro; y la fecha de ese
+    #: ingreso (la más reciente entre los centros). Solo en filas de producto.
+    ultimo_costo_kilo: DecimalStr | None = None
+    ultimo_costo_fecha: date | None = None
     productos: list[FilaCostoAgro] = Field(default_factory=list)
 
 
@@ -367,6 +372,8 @@ class ResultadoCapturaCostosSalida(EsquemaBase):
     con_costo: int
     sin_costo: int
     sin_codigo: int
+    #: Productos que quedaron con último costo de ingreso tras leer el kardex.
+    ultimo_costo: int = 0
     errores: int
     duracion_ms: int
     bodegas: dict[str, str]

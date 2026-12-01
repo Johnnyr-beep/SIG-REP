@@ -147,10 +147,13 @@ export function IngestaAgro() {
         titulo="Costos de inventario"
         descripcion={
           <>
-            Foto del costo promedio y el precio de lista de cada producto vendido,
-            pedida a SIESA (<code>detalle-item</code>) al terminar cada ingesta.
-            Complementa el costo de facturación en Costos y margen; no lo
-            reemplaza. Capturar de nuevo el mismo día reemplaza esa foto.
+            Al terminar cada ingesta se lee el kardex de SIESA
+            (<code>movimientos-inventario</code>) y se guarda, por producto y
+            centro, el costo del <strong>último ingreso real</strong> al
+            inventario (sin traslados entre bodegas): es la columna «Último
+            costo» de Costos y margen. También se toma la foto del costo
+            promedio y el precio de lista (<code>detalle-item</code>), que
+            SIESA solo entrega al corte de hoy.
           </>
         }
       >
@@ -179,9 +182,11 @@ export function IngestaAgro() {
 
         {capturarCostos.data ? (
           <p className="aviso aviso--info" role="status">
-            Foto del {capturarCostos.data.fecha}: {numero(capturarCostos.data.productos)} productos,{" "}
-            {numero(capturarCostos.data.con_costo)} con costo, {numero(capturarCostos.data.sin_costo)} sin
-            costo en ninguna bodega, {numero(capturarCostos.data.sin_codigo)} sin código en SIESA
+            {numero(capturarCostos.data.productos)} productos del rango:{" "}
+            {numero(capturarCostos.data.ultimo_costo)} con último costo de ingreso (kardex); foto del{" "}
+            {capturarCostos.data.fecha}: {numero(capturarCostos.data.con_costo)} con costo promedio,{" "}
+            {numero(capturarCostos.data.sin_costo)} sin costo en ninguna bodega,{" "}
+            {numero(capturarCostos.data.sin_codigo)} sin código en SIESA
             {capturarCostos.data.errores > 0
               ? `, ${numero(capturarCostos.data.errores)} con error (${capturarCostos.data.detalle_errores.join(" · ")})`
               : ""}
