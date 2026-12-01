@@ -437,11 +437,19 @@ no se repiten aquí.
 
 Todos los reportes aceptan los mismos filtros:
 `periodo` (obligatorio), `hasta` (fecha de corte, por defecto hoy), `desde`,
-`centro` (varios códigos separados por coma) y `medida` = `valor` | `kilos`.
+`centro` (varios códigos separados por coma), `tipo_item`, `especie`,
+`tipo_comercial` (claves del catálogo separadas por coma, p. ej.
+`especie=RES,CERDO`) y `medida` = `valor` | `kilos`.
 
 `centro` se comporta como `punto_venta` en carnes: **estrecha, jamás ensancha**,
 y vacío equivale a no filtrar —una barra que se limpia no pide el centro de
-código vacío—.
+código vacío—. `tipo_item`, `especie` y `tipo_comercial` siguen la misma regla:
+una clave desconocida deja el reporte vacío en vez de caer a «todos», y las
+claves se normalizan como en la ingesta (`res` y `RES` piden lo mismo). Las
+opciones salen de `GET /agro/dimensiones?tipo=…`, que basta con cualquier
+permiso de consulta de Agropecuaria. No entran en `serie-mensual`, que no los
+declara: la tendencia anual se compara contra el presupuesto por dimensión y
+ese presupuesto no se reparte por especie ni por tipo comercial.
 
 ### Cuatro cosas que hay que entender antes de consumirlo
 

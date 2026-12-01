@@ -58,6 +58,7 @@ from app.core.deps import (
     PERMISO_AGRO_CONSULTAR_PRESUPUESTO,
     PERMISO_AGRO_CONSULTAR_REPORTES_VENTAS,
     PERMISO_AGRO_CONSULTAR_RESUMEN,
+    PERMISO_AGRO_CONSULTAR_TAT,
     PERMISO_AGRO_CONSULTAR_VENTA_DIARIA,
     PERMISO_AGRO_DESCARGAR_CRUCE,
     PERMISO_AGRO_DESCARGAR_RESUMEN,
@@ -65,6 +66,7 @@ from app.core.deps import (
     SesionDep,
     UnidadDep,
     UsuarioDep,
+    exigir_alguna_consulta_agro,
     exigir_permiso_consulta_agro,
     exigir_permiso_descarga_agro,
     leer_subida,
@@ -203,6 +205,9 @@ def _filtros(
     desde: date | None,
     centro: str | None,
     medida: Medida,
+    tipo_item: str | None = None,
+    especie: str | None = None,
+    tipo_comercial: str | None = None,
 ) -> FiltrosAgro:
     return FiltrosAgro(
         periodo=periodo,
@@ -210,7 +215,18 @@ def _filtros(
         desde=desde,
         centros=_centros(centro),
         medida=medida,
+        tipos_item=_centros(tipo_item),
+        especies=_centros(especie),
+        tipos_comerciales=_centros(tipo_comercial),
     )
+
+
+#: Los tres filtros de catálogo (tipo de ítem, especie, tipo comercial) que
+#: comparten los reportes del período. Van como claves del origen separadas
+#: por coma —`RES,CERDO`— igual que `centro`. Ausente o vacío = no filtrar.
+TipoItemQuery = Query(default=None, description="Claves de tipo de ítem separadas por coma")
+EspecieQuery = Query(default=None, description="Claves de especie separadas por coma")
+TipoComercialQuery = Query(default=None, description="Claves de tipo comercial separadas por coma")
 
 
 def _configuracion_agro(
@@ -248,6 +264,9 @@ def resumen(
     desde: date | None = None,
     centro: str | None = None,
     medida: Medida = Medida.VALOR,
+    tipo_item: str | None = TipoItemQuery,
+    especie: str | None = EspecieQuery,
+    tipo_comercial: str | None = TipoComercialQuery,
 ) -> RespuestaResumenAgro:
     """Venta, kilos y margen agrupados por centro, especie, vendedor, cliente...
 
@@ -262,7 +281,9 @@ def resumen(
         "por",
         EjeResumen.CENTRO_OPERACION.value,
     )
-    return AgroReportesService(sesion).resumen(_filtros(periodo, hasta, desde, centro, medida), por)
+    return AgroReportesService(sesion).resumen(
+        _filtros(periodo, hasta, desde, centro, medida, tipo_item, especie, tipo_comercial), por
+    )
 
 
 @router.get(
@@ -279,10 +300,13 @@ def costos_margen_agro(
     desde: date | None = None,
     centro: str | None = None,
     medida: Medida = Medida.VALOR,
+    tipo_item: str | None = TipoItemQuery,
+    especie: str | None = EspecieQuery,
+    tipo_comercial: str | None = TipoComercialQuery,
 ) -> RespuestaCostosAgro:
     validar_filtros_agro(usuario, peticion)
     return AgroReportesService(sesion).costos_margen(
-        _filtros(periodo, hasta, desde, centro, medida)
+        _filtros(periodo, hasta, desde, centro, medida, tipo_item, especie, tipo_comercial)
     )
 
 
@@ -302,10 +326,13 @@ def ventas_comerciales(
     desde: date | None = None,
     centro: str | None = None,
     medida: Medida = Medida.VALOR,
+    tipo_item: str | None = TipoItemQuery,
+    especie: str | None = EspecieQuery,
+    tipo_comercial: str | None = TipoComercialQuery,
 ) -> RespuestaVentasComercialesAgro:
     validar_filtros_agro(usuario, peticion)
     return AgroReportesService(sesion).ventas_comerciales(
-        _filtros(periodo, hasta, desde, centro, medida)
+        _filtros(periodo, hasta, desde, centro, medida, tipo_item, especie, tipo_comercial)
     )
 
 
@@ -326,10 +353,14 @@ def detalle_ventas_comerciales(
     desde: date | None = None,
     centro: str | None = None,
     medida: Medida = Medida.VALOR,
+    tipo_item: str | None = TipoItemQuery,
+    especie: str | None = EspecieQuery,
+    tipo_comercial: str | None = TipoComercialQuery,
 ) -> RespuestaDetalleVentaComercialAgro:
     validar_filtros_agro(usuario, peticion)
     return AgroReportesService(sesion).detalle_ventas_comerciales(
-        _filtros(periodo, hasta, desde, centro, medida), categoria
+        _filtros(periodo, hasta, desde, centro, medida, tipo_item, especie, tipo_comercial),
+        categoria,
     )
 
 
@@ -399,6 +430,9 @@ def cubo(
     desde: date | None = None,
     centro: str | None = None,
     medida: Medida = Medida.VALOR,
+    tipo_item: str | None = TipoItemQuery,
+    especie: str | None = EspecieQuery,
+    tipo_comercial: str | None = TipoComercialQuery,
 ) -> RespuestaCuboAgro:
     """Venta agregada por cualquier combinacion de dimensiones.
 
@@ -417,7 +451,9 @@ def cubo(
         "tipo_comercial,grupo,tipo_item",
     )
     dims = _dimensiones(dimensiones)
-    return AgroReportesService(sesion).cubo(_filtros(periodo, hasta, desde, centro, medida), dims)
+    return AgroReportesService(sesion).cubo(
+        _filtros(periodo, hasta, desde, centro, medida, tipo_item, especie, tipo_comercial), dims
+    )
 
 
 @router.get("/cruce", response_model=RespuestaCruceAgro, summary="Vendedor x cliente [x producto]")
@@ -433,12 +469,17 @@ def cruce(
     desde: date | None = None,
     centro: str | None = None,
     medida: Medida = Medida.VALOR,
+    tipo_item: str | None = TipoItemQuery,
+    especie: str | None = EspecieQuery,
+    tipo_comercial: str | None = TipoComercialQuery,
 ) -> RespuestaCruceAgro:
     validar_filtros_agro(usuario, peticion)
     _configuracion_agro(
         usuario, peticion, PERMISO_AGRO_CONFIGURAR_EJE_CRUCE, "por", EjeCruce.VENDEDOR_CLIENTE.value
     )
-    return AgroReportesService(sesion).cruce(_filtros(periodo, hasta, desde, centro, medida), por)
+    return AgroReportesService(sesion).cruce(
+        _filtros(periodo, hasta, desde, centro, medida, tipo_item, especie, tipo_comercial), por
+    )
 
 
 @router.get(
@@ -459,13 +500,18 @@ def comparativo_cruce_diario(
     desde: date | None = None,
     centro: str | None = None,
     medida: Medida = Medida.VALOR,
+    tipo_item: str | None = TipoItemQuery,
+    especie: str | None = EspecieQuery,
+    tipo_comercial: str | None = TipoComercialQuery,
 ) -> RespuestaComparativoDiarioCruce:
     validar_filtros_agro(usuario, peticion)
     _configuracion_agro(
         usuario, peticion, PERMISO_AGRO_CONFIGURAR_EJE_CRUCE, "por", EjeCruce.VENDEDOR_CLIENTE.value
     )
     return AgroReportesService(sesion).comparativo_cruce_diario(
-        _filtros(periodo, hasta, desde, centro, medida), vendedor, cliente
+        _filtros(periodo, hasta, desde, centro, medida, tipo_item, especie, tipo_comercial),
+        vendedor,
+        cliente,
     )
 
 
@@ -481,9 +527,14 @@ def venta_diaria(
     desde: date | None = None,
     centro: str | None = None,
     medida: Medida = Medida.VALOR,
+    tipo_item: str | None = TipoItemQuery,
+    especie: str | None = EspecieQuery,
+    tipo_comercial: str | None = TipoComercialQuery,
 ) -> RespuestaVentaDiariaAgro:
     validar_filtros_agro(usuario, peticion)
-    return AgroReportesService(sesion).venta_diaria(_filtros(periodo, hasta, desde, centro, medida))
+    return AgroReportesService(sesion).venta_diaria(
+        _filtros(periodo, hasta, desde, centro, medida, tipo_item, especie, tipo_comercial)
+    )
 
 
 @router.get(
@@ -502,6 +553,9 @@ def exportar(
     desde: date | None = None,
     centro: str | None = None,
     medida: Medida = Medida.VALOR,
+    tipo_item: str | None = TipoItemQuery,
+    especie: str | None = EspecieQuery,
+    tipo_comercial: str | None = TipoComercialQuery,
     por: str | None = None,
 ) -> Response:
     """Exporta **lo mismo que muestra la pantalla**, con los mismos filtros.
@@ -527,7 +581,7 @@ def exportar(
     }
     exigir_permiso_descarga_agro(permisos_descarga.get(reporte, ""))(usuario)
 
-    filtros = _filtros(periodo, hasta, desde, centro, medida)
+    filtros = _filtros(periodo, hasta, desde, centro, medida, tipo_item, especie, tipo_comercial)
     servicio = AgroReportesService(sesion)
 
     if reporte == "resumen":
@@ -681,7 +735,19 @@ def historial(
 )
 def dimensiones(
     _: Annotated[
-        Usuario, Depends(exigir_permiso_consulta_agro(PERMISO_AGRO_CONSULTAR_PRESUPUESTO))
+        Usuario,
+        Depends(
+            exigir_alguna_consulta_agro(
+                PERMISO_AGRO_CONSULTAR_PRESUPUESTO,
+                PERMISO_AGRO_CONSULTAR_RESUMEN,
+                PERMISO_AGRO_CONSULTAR_REPORTES_VENTAS,
+                PERMISO_AGRO_CONSULTAR_CUBO_COMERCIAL,
+                PERMISO_AGRO_CONSULTAR_CRUCE_COMERCIAL,
+                PERMISO_AGRO_CONSULTAR_VENTA_DIARIA,
+                PERMISO_AGRO_CONSULTAR_INTELIGENCIA_COMERCIAL,
+                PERMISO_AGRO_CONSULTAR_TAT,
+            )
+        ),
     ],
     sesion: SesionDep,
     tipo: TipoDimension,
@@ -692,6 +758,10 @@ def dimensiones(
     quien, y la clave es la del origen —la cedula del vendedor, el `CO_Id` del
     centro—, no algo que se pueda teclear de memoria. Sin esta lista, la unica
     forma de capturar el presupuesto era subir un archivo.
+
+    Tambien alimenta los filtros de tipo de item, especie y tipo comercial de
+    la barra de reportes, por eso basta con cualquier permiso de consulta de
+    Agropecuaria y no solo el de presupuesto.
 
     **El catalogo lo crea la ingesta**, no esta ruta. Si viene vacio no es un
     fallo: es que todavia no se ha cargado venta de la que deducirlo.

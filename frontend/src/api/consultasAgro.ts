@@ -80,6 +80,10 @@ export interface FiltrosAgro {
    * el parámetro en lugar de enviarlo en blanco. Estrecha, jamás ensancha.
    */
   centro?: string;
+  /** Claves de tipo de ítem, especie y tipo comercial separadas por coma. Ausente = todas. */
+  tipo_item?: string;
+  especie?: string;
+  tipo_comercial?: string;
   medida: Medida;
 }
 
@@ -89,6 +93,9 @@ function comoParametros(filtros: FiltrosAgro): Record<string, ValorParametro> {
     desde: filtros.desde,
     hasta: filtros.hasta,
     centro: filtros.centro,
+    tipo_item: filtros.tipo_item,
+    especie: filtros.especie,
+    tipo_comercial: filtros.tipo_comercial,
     medida: filtros.medida,
   };
 }

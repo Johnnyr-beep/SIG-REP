@@ -80,7 +80,18 @@ export function ResumenAgro() {
   const eje = esEjeResumen(crudo) ? crudo : "centro_operacion";
   const opcion = opcionDeEje(eje);
 
-  const filtrosAgro = useMemo(() => filtrosAgroDe(filtros), [filtros]);
+  // Sin los filtros de catálogo a propósito: la serie mensual que alimenta la
+  // tendencia no los entiende, y un tablero con las tarjetas filtradas por
+  // especie y la curva sin filtrar publicaría dos ventas distintas a la vez.
+  const filtrosAgro = useMemo(
+    () => ({
+      ...filtrosAgroDe(filtros),
+      tipo_item: undefined,
+      especie: undefined,
+      tipo_comercial: undefined,
+    }),
+    [filtros],
+  );
   const { data, isLoading, error } = useResumenAgro(filtrosAgro, eje);
 
   // Las tarjetas muestran pesos **y** kilos a la vez, y el presupuesto y el
@@ -216,7 +227,7 @@ export function ResumenAgro() {
     <div className="pila pila--dashboard-agro">
       <BarraFiltrosAgro
         control={control}
-        mostrar={{ medida: false }}
+        mostrar={{ medida: false, catalogo: false }}
         acciones={
           <>
             {!granular || tienePermiso("PERMISO_AGRO_CONFIGURAR_EJE_RESUMEN") ? <label className="filtros__campo">

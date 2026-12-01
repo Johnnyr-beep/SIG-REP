@@ -351,9 +351,21 @@ def _tiene_permisos_agro(usuario: Usuario) -> bool:
 
 def exigir_permiso_consulta_agro(codigo: str) -> Callable[[Usuario], Usuario]:
     """Exige una capacidad Agro solo al carril granular de Agropecuaria."""
+    return exigir_alguna_consulta_agro(codigo)
+
+
+def exigir_alguna_consulta_agro(*codigos: str) -> Callable[[Usuario], Usuario]:
+    """Como `exigir_permiso_consulta_agro`, pero basta con **una** de las capacidades.
+
+    Es para recursos compartidos por varias pantallas —el catálogo de
+    dimensiones que alimenta los filtros— que no deben exigir el permiso de
+    una pantalla concreta a quien solo entra a otra.
+    """
 
     def _verificar(usuario: UsuarioDep) -> Usuario:
-        if _tiene_permisos_agro(usuario) and not usuario.tiene_permiso(codigo):
+        if _tiene_permisos_agro(usuario) and not any(
+            usuario.tiene_permiso(codigo) for codigo in codigos
+        ):
             raise ErrorAutorizacion("No tiene permiso para consultar este módulo de Agropecuaria.")
         if usuario.debe_cambiar_password:
             raise ErrorClavePendiente(

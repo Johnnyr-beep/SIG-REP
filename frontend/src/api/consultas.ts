@@ -94,6 +94,14 @@ export interface FiltrosReporte {
    * `filtrosAgroDe`, que arma los parámetros de `/agro`.
    */
   centro?: string;
+  /**
+   * Filtros de catálogo de agropecuaria: claves de tipo de ítem, especie y
+   * tipo comercial separadas por coma (`"RES,CERDO"`). Misma regla que
+   * `centro`: solo los lee `filtrosAgroDe` y ausente significa «todos».
+   */
+  tipo_item?: string;
+  especie?: string;
+  tipo_comercial?: string;
   categoria?: string;
   medida: Medida;
 }

@@ -369,6 +369,12 @@ class FiltrosAgro:
     #: Códigos de centro de operación pedidos (`301`, `302`). `None` = todos.
     #: **Estrecha, nunca ensancha**: es un filtro de pantalla, no de permisos.
     centros: tuple[str, ...] | None = None
+    #: Claves de tipo de ítem, especie y tipo comercial pedidas (`BIENES`,
+    #: `RES`, `CORTE`…). `None` = todas. Misma regla que `centros`: se aplican
+    #: en el `WHERE` único de la venta y en ningún otro sitio.
+    tipos_item: tuple[str, ...] | None = None
+    especies: tuple[str, ...] | None = None
+    tipos_comerciales: tuple[str, ...] | None = None
     #: Primer día del rango de la venta diaria. `None` mantiene el modo por
     #: período: del día 1 a la fecha de corte.
     desde: date | None = None
@@ -389,6 +395,10 @@ class _Contexto:
     filtros: FiltrosAgro
     #: `id` de los centros pedidos, o `None` si no se filtró.
     centros_pedidos: list[int] | None = None
+    #: `id` de los miembros pedidos en los filtros de catálogo (tipo de ítem,
+    #: especie, tipo comercial), por tipo de dimensión. Solo las dimensiones
+    #: filtradas aparecen; una lista vacía significa «ninguna fila coincide».
+    miembros_pedidos: dict[TipoDimension, list[int]] = field(default_factory=dict)
     _planes: dict[DimensionPresupuesto, PlanPresupuesto] = field(default_factory=dict)
 
 
@@ -1576,14 +1586,40 @@ class AgroReportesService:
         self, catalogo: dict[int, AgroDimension], centros: tuple[str, ...] | None
     ) -> list[int] | None:
         """Los `id` de los centros pedidos, o `None` si no se filtró."""
-        if not centros:
+        return self._resolver_miembros(catalogo, TipoDimension.CENTRO_OPERACION, centros)
+
+    @staticmethod
+    def _resolver_miembros(
+        catalogo: dict[int, AgroDimension], tipo: TipoDimension, claves: tuple[str, ...] | None
+    ) -> list[int] | None:
+        """Los `id` de los miembros pedidos de una dimensión, o `None` sin filtro.
+
+        La clave se normaliza como en la ingesta, así que `res`, `RES` y
+        `Res ` piden lo mismo. Una clave que no existe no da error: la lista
+        sale sin ella y, si no queda ninguna, el `WHERE` no casa con nada.
+        """
+        if not claves:
             return None
-        claves = {normalizar_clave(TipoDimension.CENTRO_OPERACION, codigo) for codigo in centros}
+        normalizadas = {normalizar_clave(tipo, clave) for clave in claves}
         return [
             fila.id
             for fila in catalogo.values()
-            if fila.tipo == TipoDimension.CENTRO_OPERACION.value and fila.clave in claves
+            if fila.tipo == tipo.value and fila.clave in normalizadas
         ]
+
+    def _miembros_pedidos(
+        self, catalogo: dict[int, AgroDimension], filtros: FiltrosAgro
+    ) -> dict[TipoDimension, list[int]]:
+        pedidos: dict[TipoDimension, list[int]] = {}
+        for tipo, claves in (
+            (TipoDimension.TIPO_ITEM, filtros.tipos_item),
+            (TipoDimension.ESPECIE, filtros.especies),
+            (TipoDimension.TIPO_COMERCIAL, filtros.tipos_comerciales),
+        ):
+            ids = self._resolver_miembros(catalogo, tipo, claves)
+            if ids is not None:
+                pedidos[tipo] = ids
+        return pedidos
 
     def _contexto_de(
         self,
@@ -1609,6 +1645,7 @@ class AgroReportesService:
             dias=AgroCalendarioService(self._sesion).dias_por_centro(periodo, corte),
             filtros=filtros,
             centros_pedidos=centros_pedidos,
+            miembros_pedidos=self._miembros_pedidos(catalogo, filtros),
         )
 
     def _plan(self, ctx: _Contexto, dimension: DimensionPresupuesto) -> PlanPresupuesto:
@@ -1655,6 +1692,8 @@ class AgroReportesService:
                 criterios.append(AgroVentaLinea.fecha <= hasta)
         if ctx.centros_pedidos is not None:
             criterios.append(AgroVentaLinea.centro_id.in_(ctx.centros_pedidos or [-1]))
+        for tipo, ids in ctx.miembros_pedidos.items():
+            criterios.append(COLUMNA_DIMENSION[tipo].in_(ids or [-1]))
         return criterios
 
     def _agregar(

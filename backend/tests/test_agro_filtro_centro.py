@@ -349,3 +349,86 @@ def test_pedir_un_centro_que_no_existe_no_ensancha_el_presupuesto(dos_centros: S
     assert respuesta.filas == []
     assert respuesta.consolidado.venta == Decimal("0.00")
     assert respuesta.consolidado.presupuesto is None
+
+
+def _venta_total(sesion: Session, **filtros_catalogo: tuple[str, ...] | None) -> Decimal:
+    respuesta = AgroReportesService(sesion).costos_margen(
+        FiltrosAgro(
+            periodo=PERIODO,
+            hasta=date(ANIO, MES, 28),
+            centros=None,
+            medida=Medida.VALOR,
+            **filtros_catalogo,
+        )
+    )
+    return respuesta.consolidado.venta
+
+
+def test_los_filtros_de_catalogo_estrechan_la_venta_y_se_combinan(dos_centros: Session) -> None:
+    """Tipo de item, especie y tipo comercial filtran como `centro`: estrechan.
+
+    La misma venta de la prueba del detalle: CORTES vale 300 (100 RES + 200
+    CERDO) y CANALES 900 RES, todo BIENES salvo un servicio de 50. Se comprueba
+    que cada filtro recorta, que dos a la vez se intersecan, que la clave se
+    normaliza igual que en la ingesta y que una clave desconocida deja la
+    pantalla vacia en vez de caerse a ?todos?.
+    """
+    periodo = obtener_o_crear_periodo(dos_centros, PERIODO)
+    sin_dato = {
+        tipo: dos_centros.query(AgroDimension).filter_by(tipo=tipo.value, clave="SIN_DATO").one()
+        for tipo in _ACCESORIAS
+    }
+    centro = (
+        dos_centros.query(AgroDimension)
+        .filter_by(tipo=TipoDimension.CENTRO_OPERACION.value, clave=PLANTA)
+        .one()
+    )
+    bienes = _miembro(dos_centros, TipoDimension.TIPO_ITEM, "BIENES", "BIENES")
+    servicios = _miembro(dos_centros, TipoDimension.TIPO_ITEM, "SERVICIOS", "SERVICIOS")
+    cortes = _miembro(dos_centros, TipoDimension.TIPO_COMERCIAL, "CORTES", "CORTES")
+    canales = _miembro(dos_centros, TipoDimension.TIPO_COMERCIAL, "CANALES", "CANALES")
+    res = _miembro(dos_centros, TipoDimension.ESPECIE, "RES", "RES")
+    cerdo = _miembro(dos_centros, TipoDimension.ESPECIE, "CERDO", "CERDO")
+    lineas = (
+        (bienes, cortes, res, "100"),
+        (bienes, cortes, cerdo, "200"),
+        (bienes, canales, res, "900"),
+        (servicios, sin_dato[TipoDimension.TIPO_COMERCIAL], sin_dato[TipoDimension.ESPECIE], "50"),
+    )
+    for indice, (tipo_item, tipo_comercial, especie, monto) in enumerate(lineas):
+        item = _miembro(dos_centros, TipoDimension.ITEM, f"ITEM{indice}", f"ITEM {indice}")
+        dos_centros.add(
+            AgroVentaLinea(
+                periodo_id=periodo.id,
+                fecha=date(ANIO, MES, 10),
+                centro_id=centro.id,
+                tipo_item_id=tipo_item.id,
+                especie_id=especie.id,
+                tipo_comercial_id=tipo_comercial.id,
+                grupo_id=sin_dato[TipoDimension.GRUPO].id,
+                vendedor_id=sin_dato[TipoDimension.VENDEDOR].id,
+                cliente_id=sin_dato[TipoDimension.CLIENTE].id,
+                item_id=item.id,
+                valor_bruto=Decimal(monto),
+                descuentos=Decimal("0"),
+                valor_subtotal=Decimal(monto),
+                total_neto=Decimal(monto),
+                total_costo=Decimal("0"),
+                kilos_total=Decimal("10"),
+                cantidad_inv=Decimal("1"),
+                lineas_facturadas=1,
+                es_impuesto=False,
+            )
+        )
+    dos_centros.flush()
+
+    # 1200 de la fixture (SIN_DATO en todo) + 1250 de estas lineas.
+    assert _venta_total(dos_centros) == Decimal("2450.00")
+    assert _venta_total(dos_centros, tipos_item=("SERVICIOS",)) == Decimal("50.00")
+    assert _venta_total(dos_centros, especies=("res",)) == Decimal("1000.00")
+    assert _venta_total(dos_centros, tipos_comerciales=("CORTES",)) == Decimal("300.00")
+    assert _venta_total(dos_centros, tipos_comerciales=("CORTES",), especies=("CERDO",)) == Decimal(
+        "200.00"
+    )
+    assert _venta_total(dos_centros, especies=("RES", "CERDO")) == Decimal("1200.00")
+    assert _venta_total(dos_centros, especies=("UNICORNIO",)) == Decimal("0.00")

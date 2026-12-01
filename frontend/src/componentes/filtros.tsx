@@ -21,7 +21,7 @@ import type { FiltrosReporte } from "@/api/consultas";
 import { useCategorias, useGrupos, usePuntosVenta } from "@/api/consultas";
 import { useAuth } from "@/auth/ContextoAuth";
 import type { FiltrosAgro } from "@/api/consultasAgro";
-import { useCalendarioAgro } from "@/api/consultasAgro";
+import { useCalendarioAgro, useDimensionesAgro } from "@/api/consultasAgro";
 import type { Medida, PuntoVenta } from "@/api/tipos";
 import { MAXIMO_DIAS_VENTA_DIARIA } from "@/api/tipos";
 import type { CalendarioAgro } from "@/api/tiposAgro";
@@ -103,6 +103,11 @@ export function useFiltros(): ControlFiltros {
       punto_venta:
         textoCodigos(listaCodigos(parametros.get("punto_venta"))) || undefined,
       centro: textoCodigos(listaCodigos(parametros.get("centro"))) || undefined,
+      tipo_item:
+        textoCodigos(listaCodigos(parametros.get("tipo_item"))) || undefined,
+      especie: textoCodigos(listaCodigos(parametros.get("especie"))) || undefined,
+      tipo_comercial:
+        textoCodigos(listaCodigos(parametros.get("tipo_comercial"))) || undefined,
       categoria: parametros.get("categoria") ?? undefined,
       medida: esMedida(medida) ? medida : "valor",
     };
@@ -171,6 +176,9 @@ export function filtrosAgroDe(filtros: FiltrosReporte): FiltrosAgro {
     desde: filtros.desde,
     hasta: filtros.hasta,
     centro: filtros.centro,
+    tipo_item: filtros.tipo_item,
+    especie: filtros.especie,
+    tipo_comercial: filtros.tipo_comercial,
     medida: filtros.medida,
   };
 }
@@ -563,6 +571,89 @@ function FiltroCentros({
   );
 }
 
+// ── Filtros de catálogo de agropecuaria ──────────────────────────────────────
+
+/**
+ * Los tres filtros de catálogo de agropecuaria que comparten los reportes del
+ * período. Van en la barra de direcciones con el mismo nombre que el parámetro
+ * del router (`tipo_item`, `especie`, `tipo_comercial`), y las opciones salen
+ * de `/agro/dimensiones`, el mismo catálogo que deduce la ingesta de la venta.
+ */
+const FILTROS_CATALOGO_AGRO = [
+  {
+    clave: "tipo_item",
+    tipo: "tipo_item",
+    etiqueta: "Tipo de ítem",
+    plural: "tipos de ítem",
+    singular: "un tipo de ítem",
+  },
+  {
+    clave: "especie",
+    tipo: "especie",
+    etiqueta: "Especie",
+    plural: "especies",
+    singular: "una especie",
+  },
+  {
+    clave: "tipo_comercial",
+    tipo: "tipo_comercial",
+    etiqueta: "Tipo comercial",
+    plural: "tipos comerciales",
+    singular: "un tipo comercial",
+  },
+] as const satisfies readonly {
+  clave: keyof FiltrosReporte;
+  tipo: string;
+  etiqueta: string;
+  plural: string;
+  singular: string;
+}[];
+
+type FiltroCatalogoAgro = (typeof FILTROS_CATALOGO_AGRO)[number];
+
+/**
+ * Un selector múltiple sobre una dimensión del catálogo agro.
+ *
+ * `SIN_DATO` se queda en la lista a propósito: es un miembro real del catálogo
+ * —la venta sin especie o sin tipo comercial cae ahí— y esconderlo haría que esa
+ * venta fuese imposible de aislar, que es justamente lo que se quiere mirar
+ * cuando se depura el origen.
+ */
+function FiltroCatalogoAgro({
+  definicion,
+  seleccion,
+  onCambiar,
+}: {
+  definicion: FiltroCatalogoAgro;
+  seleccion: string[];
+  onCambiar: (claves: string[]) => void;
+}) {
+  const { data: miembros } = useDimensionesAgro(definicion.tipo);
+  const opciones = useMemo<OpcionSeleccion[]>(
+    () =>
+      (miembros ?? [])
+        .map((miembro) => ({ clave: miembro.clave, nombre: miembro.nombre }))
+        .sort((a, b) => a.nombre.localeCompare(b.nombre, "es")),
+    [miembros],
+  );
+
+  return (
+    <SelectorMultiple
+      etiqueta={definicion.etiqueta}
+      plural={definicion.plural}
+      singular={definicion.singular}
+      opciones={opciones}
+      seleccion={seleccion}
+      onCambiar={onCambiar}
+      vacio={
+        `Los ${definicion.plural} aparecen con la primera ingesta: salen de la ` +
+        "venta que entrega la API de la compañía. Cargue un rango en " +
+        "Parametrización → Ingesta y vuelva aquí."
+      }
+    />
+  );
+}
+
 // ── Filtro de rango de fechas ────────────────────────────────────────────────
 
 /**
@@ -904,6 +995,8 @@ export function BarraFiltrosAgro({
     /** Sustituye el corte de una sola fecha por el rango `desde`/`hasta`. */
     rango?: boolean;
     centro?: boolean;
+    /** Tipo de ítem, especie y tipo comercial. Encendidos por defecto. */
+    catalogo?: boolean;
     medida?: boolean;
   };
   acciones?: React.ReactNode;
@@ -916,6 +1009,7 @@ export function BarraFiltrosAgro({
     corte: true,
     rango: false,
     centro: true,
+    catalogo: true,
     medida: true,
     ...mostrar,
   };
@@ -978,6 +1072,17 @@ export function BarraFiltrosAgro({
           onCambiar={(codigos) => fijar("centro", textoCodigos(codigos))}
         />
       ) : null}
+
+      {visible.catalogo
+        ? FILTROS_CATALOGO_AGRO.map((definicion) => (
+            <FiltroCatalogoAgro
+              key={definicion.clave}
+              definicion={definicion}
+              seleccion={listaCodigos(filtros[definicion.clave])}
+              onCambiar={(claves) => fijar(definicion.clave, textoCodigos(claves))}
+            />
+          ))
+        : null}
 
       {visible.medida && puedeFiltrar("PERMISO_AGRO_FILTRAR_MEDIDA") ? (
         <div className="filtros__campo">
