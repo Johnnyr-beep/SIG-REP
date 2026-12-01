@@ -3,10 +3,80 @@ import { useMemo, useState } from "react";
 import { useInventarioPdv } from "@/api/consultas";
 import type { FilaInventarioPdv } from "@/api/tipos";
 import { AvisoError, Cargando, Distintivo, Tarjeta, Vacio } from "@/componentes/comunes";
+import { dinero, fecha, fechaHora, numero } from "@/utilidades/formato";
 
 const FILAS_POR_PAGINA = 50;
 const DIAS_SIN_ROTACION = 10;
 const CANTIDADES_VISIBLES = ["existencia", "disponible"];
+
+type ClaveOrden =
+  | "existencia"
+  | "producto"
+  | "referencia"
+  | "costo_promedio_instalacion"
+  | "ultimo_costo_unitario";
+
+interface Orden {
+  clave: ClaveOrden;
+  descendente: boolean;
+}
+
+/**
+ * Ordena las filas por la columna elegida. Las cifras se comparan como número
+ * y los vacíos van siempre al final; los textos, con el orden del idioma.
+ */
+function ordenar(filas: FilaInventarioPdv[], orden: Orden | null): FilaInventarioPdv[] {
+  if (!orden) return filas;
+  const signo = orden.descendente ? -1 : 1;
+  return [...filas].sort((a, b) => {
+    const va = a[orden.clave];
+    const vb = b[orden.clave];
+    if (va == null && vb == null) return 0;
+    if (va == null) return 1;
+    if (vb == null) return -1;
+    if (orden.clave === "producto" || orden.clave === "referencia") {
+      return signo * String(va).localeCompare(String(vb), "es", { numeric: true });
+    }
+    return signo * (Number(va) - Number(vb));
+  });
+}
+
+function EncabezadoOrdenable({
+  clave,
+  orden,
+  alOrdenar,
+  children,
+  numero: esNumero = false,
+  titulo,
+}: {
+  clave: ClaveOrden;
+  orden: Orden | null;
+  alOrdenar: (clave: ClaveOrden) => void;
+  children: string;
+  numero?: boolean;
+  titulo?: string;
+}) {
+  const activo = orden?.clave === clave;
+  return (
+    <th
+      scope="col"
+      className={esNumero ? "numero" : undefined}
+      aria-sort={activo ? (orden.descendente ? "descending" : "ascending") : "none"}
+    >
+      <button
+        type="button"
+        className={`tabla__ordenar${activo ? " tabla__ordenar--activo" : ""}`}
+        title={titulo ? `${titulo}. Clic para ordenar.` : "Clic para ordenar"}
+        onClick={() => alOrdenar(clave)}
+      >
+        {children}
+        <span className="tabla__flecha" aria-hidden="true">
+          {activo ? (orden.descendente ? "▼" : "▲") : "⇅"}
+        </span>
+      </button>
+    </th>
+  );
+}
 const ATRIBUTOS_OCULTOS = new Set(["fechaultentrada", "fechaultsalida"]);
 
 type EstadoRotacion = {
@@ -52,7 +122,7 @@ function normalizarBusqueda(valor: string): string {
 
 function etiquetaColumna(valor: string): string {
   const etiquetas: Record<string, string> = {
-    existencia: "Existencia",
+    existencia: "Existencia actual",
     disponible: "Disponible",
     comprometida: "Comprometida",
     pendiente_entrada: "Pendiente de entrada",
@@ -85,6 +155,7 @@ export function InventarioPdv() {
   const [producto, setProducto] = useState("");
   const [busqueda, setBusqueda] = useState("");
   const [pagina, setPagina] = useState(1);
+  const [orden, setOrden] = useState<Orden | null>(null);
 
   const filas = consulta.data?.filas ?? [];
   const columnasCantidad = useMemo(
@@ -142,9 +213,21 @@ export function InventarioPdv() {
     });
   }, [busqueda, compania, filas, producto, puntoVenta]);
 
-  const totalPaginas = Math.max(1, Math.ceil(filasFiltradas.length / FILAS_POR_PAGINA));
+  const filasOrdenadas = useMemo(() => ordenar(filasFiltradas, orden), [filasFiltradas, orden]);
+  const totalPaginas = Math.max(1, Math.ceil(filasOrdenadas.length / FILAS_POR_PAGINA));
   const inicio = (pagina - 1) * FILAS_POR_PAGINA;
-  const filasPagina = filasFiltradas.slice(inicio, inicio + FILAS_POR_PAGINA);
+  const filasPagina = filasOrdenadas.slice(inicio, inicio + FILAS_POR_PAGINA);
+
+  // El primer clic va de mayor a menor (o de Z a A); el segundo invierte.
+  function alOrdenar(clave: ClaveOrden) {
+    setOrden((actual) =>
+      actual?.clave === clave
+        ? { clave, descendente: !actual.descendente }
+        : { clave, descendente: true },
+    );
+    setPagina(1);
+  }
+  const comun = { orden, alOrdenar };
 
   function cambiarFiltro(cambiar: () => void) {
     cambiar();
@@ -156,7 +239,15 @@ export function InventarioPdv() {
       <AvisoError error={consulta.error} />
       <Tarjeta
         titulo="Inventario por punto de venta"
-        descripcion="Una fila por producto y punto de venta; las filas repetidas del mismo artículo dentro del punto se consolidan."
+        descripcion={
+          <>
+            Una fila por producto y punto de venta; las bodegas del mismo punto se consolidan: la
+            existencia se suma y el costo promedio se pondera por existencia.{" "}
+            {consulta.data?.actualizado_en
+              ? `Foto de SIESA del ${fechaHora(consulta.data.actualizado_en)}; se refresca cada 5 minutos.`
+              : "Foto de SIESA; se refresca cada 5 minutos."}
+          </>
+        }
         sinRelleno
         acciones={
           <form
@@ -248,15 +339,43 @@ export function InventarioPdv() {
                     <th scope="col" className="columna-ancla">Punto de venta</th>
                     <th scope="col">Compañía</th>
                     <th scope="col">Código producto</th>
-                    <th scope="col">Referencia</th>
-                    <th scope="col">Producto</th>
+                    <EncabezadoOrdenable clave="referencia" {...comun}>Referencia</EncabezadoOrdenable>
+                    <EncabezadoOrdenable clave="producto" {...comun}>Producto</EncabezadoOrdenable>
                     <th scope="col">Unidad</th>
                     <th scope="col">Rotación (10 días)</th>
-                    {columnasCantidad.map((columna) => (
-                      <th key={columna} scope="col" className="numero">
-                        {etiquetaColumna(columna)}
-                      </th>
-                    ))}
+                    {columnasCantidad.map((columna) =>
+                      columna === "existencia" ? (
+                        <EncabezadoOrdenable
+                          key={columna}
+                          clave="existencia"
+                          numero
+                          titulo="Suma de la existencia de las bodegas del punto en la foto de SIESA"
+                          {...comun}
+                        >
+                          Existencia actual
+                        </EncabezadoOrdenable>
+                      ) : (
+                        <th key={columna} scope="col" className="numero">
+                          {etiquetaColumna(columna)}
+                        </th>
+                      ),
+                    )}
+                    <EncabezadoOrdenable
+                      clave="costo_promedio_instalacion"
+                      numero
+                      titulo="Costo promedio por unidad del inventario del punto: Σ costo promedio total ÷ Σ existencia de sus bodegas"
+                      {...comun}
+                    >
+                      Costo prom. instalación
+                    </EncabezadoOrdenable>
+                    <EncabezadoOrdenable
+                      clave="ultimo_costo_unitario"
+                      numero
+                      titulo="Costo unitario de la última entrada del producto al punto según el kardex de SIESA (EIN/EXC/EAC). La fecha aparece al pasar el cursor por la cifra"
+                      {...comun}
+                    >
+                      Último costo
+                    </EncabezadoOrdenable>
                     {columnasAtributos.map((columna) => (
                       <th key={columna} scope="col">{etiquetaColumna(columna)}</th>
                     ))}
@@ -278,9 +397,16 @@ export function InventarioPdv() {
                         <td><Distintivo tono={estado.tono}>{estado.etiqueta}</Distintivo></td>
                         {columnasCantidad.map((columna) => (
                           <td key={columna} className="numero">
-                            {fila[columna as "existencia" | "disponible"] ?? "—"}
+                            {numero(fila[columna as "existencia" | "disponible"], 2)}
                           </td>
                         ))}
+                        <td className="numero">{dinero(fila.costo_promedio_instalacion)}</td>
+                        <td
+                          className="numero"
+                          title={fila.ultimo_costo_fecha ? `Última entrada: ${fecha(fila.ultimo_costo_fecha)}` : undefined}
+                        >
+                          {dinero(fila.ultimo_costo_unitario)}
+                        </td>
                         {columnasAtributos.map((columna) => (
                           <td key={columna}>{fila.datos[columna] ?? "—"}</td>
                         ))}

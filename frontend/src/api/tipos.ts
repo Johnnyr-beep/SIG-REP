@@ -106,6 +106,11 @@ export interface FilaInventarioPdv {
   comprometida: string | null;
   pendiente_entrada: string | null;
   pendiente_salida: string | null;
+  /** Costo promedio por unidad del inventario del punto (ponderado entre sus bodegas). */
+  costo_promedio_instalacion: string | null;
+  /** ?ltimo costo de ingreso de la referencia al punto seg?n el kardex. */
+  ultimo_costo_unitario: string | null;
+  ultimo_costo_fecha: string | null;
   datos: Record<string, string | null>;
 }
 
@@ -113,6 +118,8 @@ export interface RespuestaInventarioPdv {
   columnas: string[];
   filas: FilaInventarioPdv[];
   total: number;
+  /** Cuándo se descargó de SIESA la foto publicada; `null` si no se sabe. */
+  actualizado_en: string | null;
 }
 
 export interface RespuestaExistenciasBodega {

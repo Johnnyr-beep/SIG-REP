@@ -899,6 +899,27 @@ Conserva las columnas del origen, las cantidades y costos negativos de las
 salidas y los importes como cadenas decimales. La interfaz muestra costos en
 millones con dos decimales; no acumula páginas ni presenta saldos históricos.
 
+### Inventario por punto de venta (Carnes)
+
+```text
+GET /inventario/pdv
+  -> {columnas, filas: [{compania, punto_venta, codigo_producto, referencia, producto, unidad,
+                        existencia, disponible, comprometida, pendiente_entrada, pendiente_salida,
+                        costo_promedio_instalacion, ultimo_costo_unitario, ultimo_costo_fecha,
+                        datos}], total, actualizado_en}
+```
+
+Foto de `/ventas/inventario-pdv` que el servidor refresca cada cinco minutos
+(`actualizado_en` dice de cuándo es). SIESA entrega una fila **por bodega**;
+la respuesta consolida las bodegas de cada punto de venta: `existencia` es la
+suma, y `costo_promedio_instalacion` es `Σ Costo_Prom_Total ÷ Σ
+Cant_Existencia` de las bodegas con existencia positiva, el promedio ponderado
+real del punto (las columnas crudas `Costo_Prom_Unit`/`Costo_Prom_Total` ya no
+viajan sueltas en `datos`). `ultimo_costo_unitario` cruza con el último costo
+de ingreso del kardex guardado por `(punto de venta, referencia)`; ver
+«Último costo de ingreso (Carnes)» en Reportes. Respeta el alcance por punto de
+venta del usuario.
+
 ---
 
 ## Salud

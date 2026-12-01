@@ -10,6 +10,7 @@ from typing import Annotated, Literal
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy import select
 
+from app.application.services.costos_carnes_service import UltimoCostoCarnesService
 from app.core.deps import (
     PERMISO_CONSULTAR_INVENTARIO,
     SesionDep,
@@ -23,7 +24,10 @@ from app.infrastructure.fuentes.movimientos_inventario import FuenteMovimientosI
 from app.infrastructure.fuentes.siesa import ErrorFuenteSiesa, clave_descripcion
 from app.infrastructure.models.organizacion import PuntoVenta
 from app.infrastructure.models.usuario import Usuario
-from app.infrastructure.precalentador_inventario import obtener_inventario_pdv
+from app.infrastructure.precalentador_inventario import (
+    momento_inventario_pdv,
+    obtener_inventario_pdv,
+)
 from app.schemas.inventario import (
     FilaInventarioPdv,
     RespuestaExistenciasBodega,
@@ -106,8 +110,16 @@ class _AcumuladoProducto:
     referencia: str | None
     producto: str | None
     unidad: str | None
+    #: `id` del punto de venta del catálogo, si se pudo resolver; es la llave
+    #: para cruzar con el último costo del kardex.
+    punto_id: int | None = None
     cantidades: dict[str, Decimal] = field(default_factory=dict)
     cantidades_con_dato: set[str] = field(default_factory=set)
+    #: Σ `Costo_Prom_Total` y Σ existencia **de las filas con costo**, para el
+    #: promedio ponderado del punto.
+    costo_total: Decimal = Decimal(0)
+    existencia_con_costo: Decimal = Decimal(0)
+    con_costo: bool = False
     atributos: dict[str, str | None] = field(default_factory=dict)
     atributos_conflictivos: set[str] = field(default_factory=set)
 
@@ -286,6 +298,14 @@ def inventario_pdv(
             "SIESA no incluyó una columna de existencia o disponible reconocible; "
             "el inventario por punto de venta no se puede resumir."
         )
+    # El costo promedio viene por bodega; aquí se pondera por punto y por eso
+    # sus dos columnas salen de los atributos sueltos.
+    columna_costo_unit = _buscar_columna(
+        inventario.columnas, "costo_prom_unit", "costopromunit", "costo_promedio_unit"
+    )
+    columna_costo_total = _buscar_columna(
+        inventario.columnas, "costo_prom_total", "costopromtotal", "costo_promedio_total"
+    )
     columnas_metadata = {
         columna
         for columna in (
@@ -297,6 +317,8 @@ def inventario_pdv(
             columna_referencia,
             columna_descripcion_producto,
             columna_unidad,
+            columna_costo_unit,
+            columna_costo_total,
             *columnas_cantidad.values(),
         )
         if columna
@@ -389,6 +411,7 @@ def inventario_pdv(
                 referencia=referencia,
                 producto=producto,
                 unidad=unidad,
+                punto_id=punto.id if punto else None,
             ),
         )
         for nombre, columna in columnas_cantidad.items():
@@ -397,6 +420,22 @@ def inventario_pdv(
                 continue
             acumulado.cantidades[nombre] = acumulado.cantidades.get(nombre, Decimal(0)) + cantidad
             acumulado.cantidades_con_dato.add(nombre)
+        existencia_fila = (
+            _decimal_siesa(datos.get(columnas_cantidad["existencia"]))
+            if columnas_cantidad["existencia"]
+            else None
+        )
+        costo_total_fila = (
+            _decimal_siesa(datos.get(columna_costo_total)) if columna_costo_total else None
+        )
+        if costo_total_fila is None and columna_costo_unit and existencia_fila is not None:
+            costo_unit_fila = _decimal_siesa(datos.get(columna_costo_unit))
+            if costo_unit_fila is not None:
+                costo_total_fila = costo_unit_fila * existencia_fila
+        if costo_total_fila is not None and existencia_fila is not None and existencia_fila > 0:
+            acumulado.costo_total += costo_total_fila
+            acumulado.existencia_con_costo += existencia_fila
+            acumulado.con_costo = True
         for columna in columnas_adicionales:
             atributo = datos.get(columna)
             if columna not in acumulado.atributos:
@@ -406,36 +445,51 @@ def inventario_pdv(
                 acumulado.atributos_conflictivos.add(columna)
 
     columnas_resumen = [nombre for nombre, columna in columnas_cantidad.items() if columna]
-    salida = [
-        FilaInventarioPdv(
-            compania=acumulado.compania,
-            punto_venta=acumulado.punto_venta,
-            codigo_producto=acumulado.codigo_producto,
-            referencia=acumulado.referencia,
-            producto=acumulado.producto,
-            unidad=acumulado.unidad,
-            **{
-                nombre: acumulado.cantidades.get(nombre)
-                if nombre in acumulado.cantidades_con_dato
-                else None
-                for nombre in _ALIAS_CANTIDADES
-            },
-            datos={
-                columna: None
-                if columna in acumulado.atributos_conflictivos
-                else acumulado.atributos.get(columna)
-                for columna in columnas_adicionales
-            },
+    ultimos = UltimoCostoCarnesService(sesion).ultimos_costos()
+    salida = []
+    for acumulado in sorted(
+        acumulados.values(),
+        key=lambda fila: (
+            fila.compania or 0,
+            fila.punto_venta or "",
+            fila.referencia or fila.codigo_producto or fila.producto or "",
+        ),
+    ):
+        ultimo = (
+            ultimos.get((acumulado.punto_id, acumulado.referencia))
+            if acumulado.punto_id is not None and acumulado.referencia
+            else None
         )
-        for acumulado in sorted(
-            acumulados.values(),
-            key=lambda fila: (
-                fila.compania or 0,
-                fila.punto_venta or "",
-                fila.referencia or fila.codigo_producto or fila.producto or "",
-            ),
+        costo_promedio = (
+            (acumulado.costo_total / acumulado.existencia_con_costo).quantize(Decimal("0.01"))
+            if acumulado.con_costo and acumulado.existencia_con_costo > 0
+            else None
         )
-    ]
+        salida.append(
+            FilaInventarioPdv(
+                compania=acumulado.compania,
+                punto_venta=acumulado.punto_venta,
+                codigo_producto=acumulado.codigo_producto,
+                referencia=acumulado.referencia,
+                producto=acumulado.producto,
+                unidad=acumulado.unidad,
+                **{
+                    nombre: acumulado.cantidades.get(nombre)
+                    if nombre in acumulado.cantidades_con_dato
+                    else None
+                    for nombre in _ALIAS_CANTIDADES
+                },
+                costo_promedio_instalacion=costo_promedio,
+                ultimo_costo_unitario=ultimo.costo_unitario if ultimo else None,
+                ultimo_costo_fecha=ultimo.fecha if ultimo else None,
+                datos={
+                    columna: None
+                    if columna in acumulado.atributos_conflictivos
+                    else acumulado.atributos.get(columna)
+                    for columna in columnas_adicionales
+                },
+            )
+        )
 
     columnas_producto = [
         nombre
@@ -452,6 +506,7 @@ def inventario_pdv(
         columnas=columnas_producto + columnas_resumen + columnas_adicionales,
         filas=salida,
         total=len(salida),
+        actualizado_en=momento_inventario_pdv(),
     )
 
 

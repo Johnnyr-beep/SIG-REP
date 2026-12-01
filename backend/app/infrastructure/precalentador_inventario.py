@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import threading
+from datetime import UTC, datetime
 
 from app.core.config import obtener_settings
 from app.core.logging import obtener_logger
@@ -18,6 +19,8 @@ INTERVALO_MINUTOS = 5
 ESPERA_INICIAL_SEGUNDOS = 20
 
 _cache: InventarioPdvCrudo | None = None
+#: Cu?ndo se descarg? el snapshot vigente, en UTC.
+_cache_en: datetime | None = None
 _bloqueo_cache = threading.Lock()
 _bloqueo_actualizacion = threading.Lock()
 
@@ -28,7 +31,7 @@ def _snapshot() -> InventarioPdvCrudo | None:
 
 
 def _descargar_y_guardar() -> InventarioPdvCrudo:
-    global _cache
+    global _cache, _cache_en
     with _bloqueo_actualizacion:
         fuente = FuenteInventarioPdvSiesa()
         try:
@@ -37,6 +40,7 @@ def _descargar_y_guardar() -> InventarioPdvCrudo:
             fuente.cerrar()
         with _bloqueo_cache:
             _cache = inventario
+            _cache_en = datetime.now(UTC)
         logger.info("inventario_pdv_precargado", filas=len(inventario.filas))
         return inventario
 
@@ -49,11 +53,18 @@ def obtener_inventario_pdv() -> InventarioPdvCrudo:
     return _descargar_y_guardar()
 
 
+def momento_inventario_pdv() -> datetime | None:
+    """Cuándo se descargó el snapshot que devuelve `obtener_inventario_pdv`."""
+    with _bloqueo_cache:
+        return _cache_en
+
+
 def limpiar_cache_inventario() -> None:
     """Vacía el snapshot en pruebas para aislar cada escenario."""
-    global _cache
+    global _cache, _cache_en
     with _bloqueo_cache:
         _cache = None
+        _cache_en = None
 
 
 async def _precalentar_una_vez() -> None:

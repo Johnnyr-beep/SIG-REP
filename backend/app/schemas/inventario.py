@@ -1,5 +1,7 @@
 """Contratos para consultas de inventario."""
 
+from datetime import date, datetime
+
 from pydantic import Field
 
 from app.schemas.common import DecimalStr, EsquemaBase
@@ -17,6 +19,15 @@ class FilaInventarioPdv(EsquemaBase):
     comprometida: DecimalStr | None = None
     pendiente_entrada: DecimalStr | None = None
     pendiente_salida: DecimalStr | None = None
+    #: Costo promedio por unidad del inventario **del punto de venta**:
+    #: `Σ Costo_Prom_Total ÷ Σ Cant_Existencia` sobre sus bodegas. Es el
+    #: ponderado real, no el de una bodega cualquiera; `null` sin existencia
+    #: positiva o sin columnas de costo en la fuente.
+    costo_promedio_instalacion: DecimalStr | None = None
+    #: Último costo de ingreso de la referencia al punto según el kardex
+    #: (`ultimo_costo_entrada`); `null` sin captura o sin entrada registrada.
+    ultimo_costo_unitario: DecimalStr | None = None
+    ultimo_costo_fecha: date | None = None
     datos: dict[str, str | None] = Field(default_factory=dict)
 
 
@@ -24,6 +35,8 @@ class RespuestaInventarioPdv(EsquemaBase):
     columnas: list[str]
     filas: list[FilaInventarioPdv]
     total: int = Field(ge=0)
+    #: Cuándo se descargó de SIESA la foto que se está publicando (UTC).
+    actualizado_en: datetime | None = None
 
 
 class RespuestaMovimientosInventario(EsquemaBase):
