@@ -1356,6 +1356,43 @@ textarea {
   line-height: 1.4;
 }
 
+/* Encabezado ordenable: un botón que hereda la tipografía del `th` y marca
+   la columna activa con la flecha del sentido. Las no activas llevan un ⇅
+   tenue para que se note que se puede ordenar. */
+.tabla__ordenar {
+  display: inline-flex;
+  gap: 0.3em;
+  align-items: center;
+  padding: 0;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+  text-align: inherit;
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+
+.numero > .tabla__ordenar {
+  flex-direction: row-reverse;
+}
+
+.tabla__ordenar:hover,
+.tabla__ordenar--activo {
+  color: var(--agro-tinta, var(--texto));
+}
+
+.tabla__flecha {
+  font-size: 0.72em;
+  opacity: 0.45;
+}
+
+.tabla__ordenar--activo .tabla__flecha {
+  color: var(--agro-azul, var(--acento));
+  opacity: 1;
+}
+
 /* Con las tres columnas de inventario la tabla reparte el ancho por contenido:
    con anchos fijos iguales los encabezados se recortaban y con un mínimo
    mayor la columna de diferencia quedaba fuera de la vista. */

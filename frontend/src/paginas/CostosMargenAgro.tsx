@@ -13,35 +13,138 @@ function normalizar(texto: string): string {
 
 type Disponibilidad = "todos" | "con-costo" | "sin-costo";
 
+/** Columnas por las que se puede ordenar; el nombre va aparte (alfabético). */
+type ClaveOrden =
+  | "nombre"
+  | "kilos"
+  | "costo_por_kilo"
+  | "venta_por_kilo"
+  | "costo"
+  | "venta"
+  | "margen_valor"
+  | "costo_porcentaje"
+  | "margen_porcentaje"
+  | "ultimo_costo_kilo";
+
+interface Orden {
+  clave: ClaveOrden;
+  descendente: boolean;
+}
+
+const ORDEN_INICIAL: Orden = { clave: "venta", descendente: true };
+
+/**
+ * Ordena por la columna elegida. Los importes viajan como cadena decimal y se
+ * comparan como número; «—» (null) va siempre al final, se ordene como se
+ * ordene, para que una fila sin costo no encabece un ranking de costos.
+ */
+function ordenar(filas: FilaCostoAgro[], orden: Orden): FilaCostoAgro[] {
+  const signo = orden.descendente ? -1 : 1;
+  return [...filas].sort((a, b) => {
+    if (orden.clave === "nombre") {
+      return signo * a.nombre.localeCompare(b.nombre, "es");
+    }
+    const va = a[orden.clave];
+    const vb = b[orden.clave];
+    if (va == null && vb == null) return 0;
+    if (va == null) return 1;
+    if (vb == null) return -1;
+    return signo * (Number(va) - Number(vb));
+  });
+}
+
+function EncabezadoOrdenable({
+  clave,
+  orden,
+  alOrdenar,
+  titulo,
+  children,
+  numero = true,
+}: {
+  clave: ClaveOrden;
+  orden: Orden;
+  alOrdenar: (clave: ClaveOrden) => void;
+  titulo?: string;
+  children: string;
+  numero?: boolean;
+}) {
+  const activo = orden.clave === clave;
+  return (
+    <th
+      scope="col"
+      className={numero ? "numero" : undefined}
+      aria-sort={activo ? (orden.descendente ? "descending" : "ascending") : "none"}
+    >
+      <button
+        type="button"
+        className={`tabla__ordenar${activo ? " tabla__ordenar--activo" : ""}`}
+        title={titulo ? `${titulo}. Clic para ordenar.` : "Clic para ordenar"}
+        onClick={() => alOrdenar(clave)}
+      >
+        {children}
+        <span className="tabla__flecha" aria-hidden="true">
+          {activo ? (orden.descendente ? "▼" : "▲") : "⇅"}
+        </span>
+      </button>
+    </th>
+  );
+}
+
 /**
  * Columnas de la tabla, en el orden que pidió el negocio: cantidad, unitarios,
  * totales y porcentajes. «Último costo» es el del último ingreso real del
  * producto al inventario (kardex de SIESA, sin traslados entre bodegas) y solo
  * va en las filas de producto: un centro o una categoría no tienen un último
- * ingreso.
+ * ingreso. Cada encabezado ordena la tabla; el primer clic va de mayor a
+ * menor y el segundo invierte.
  */
-function Encabezados({ producto }: { producto: boolean }) {
+function Encabezados({
+  producto,
+  orden,
+  alOrdenar,
+}: {
+  producto: boolean;
+  orden: Orden;
+  alOrdenar: (clave: ClaveOrden) => void;
+}) {
+  const comun = { orden, alOrdenar };
   return (
     <tr>
-      <th scope="col">{producto ? "Producto" : "Descripción"}</th>
-      <th scope="col" className="numero">Kilos</th>
-      <th scope="col" className="numero" title="Costo de facturación ÷ kilos">Costo kilo</th>
-      <th scope="col" className="numero" title="Venta ÷ kilos">Venta kilo</th>
-      <th scope="col" className="numero" title="Costo asignado por SIESA al facturar (TotalCosto de la t470)">
+      <EncabezadoOrdenable clave="nombre" numero={false} {...comun}>
+        {producto ? "Producto" : "Descripción"}
+      </EncabezadoOrdenable>
+      <EncabezadoOrdenable clave="kilos" {...comun}>Kilos</EncabezadoOrdenable>
+      <EncabezadoOrdenable clave="costo_por_kilo" titulo="Costo de facturación ÷ kilos" {...comun}>
+        Costo kilo
+      </EncabezadoOrdenable>
+      <EncabezadoOrdenable clave="venta_por_kilo" titulo="Venta ÷ kilos" {...comun}>
+        Venta kilo
+      </EncabezadoOrdenable>
+      <EncabezadoOrdenable
+        clave="costo"
+        titulo="Costo asignado por SIESA al facturar (TotalCosto de la t470)"
+        {...comun}
+      >
         Costo total
-      </th>
-      <th scope="col" className="numero">Venta total</th>
-      <th scope="col" className="numero" title="Venta − Costo">Margen</th>
-      <th scope="col" className="numero" title="Costo ÷ Venta">Costo %</th>
-      <th scope="col" className="numero" title="(Venta − Costo) ÷ Venta">Margen %</th>
+      </EncabezadoOrdenable>
+      <EncabezadoOrdenable clave="venta" {...comun}>Venta total</EncabezadoOrdenable>
+      <EncabezadoOrdenable clave="margen_valor" titulo="Venta − Costo" {...comun}>
+        Margen
+      </EncabezadoOrdenable>
+      <EncabezadoOrdenable clave="costo_porcentaje" titulo="Costo ÷ Venta" {...comun}>
+        Costo %
+      </EncabezadoOrdenable>
+      <EncabezadoOrdenable clave="margen_porcentaje" titulo="(Venta − Costo) ÷ Venta" {...comun}>
+        Margen %
+      </EncabezadoOrdenable>
       {producto ? (
-        <th
-          scope="col"
-          className="numero"
-          title="Costo unitario del último ingreso real del producto al inventario en SIESA (entrada, no traslado). La fecha del ingreso aparece al pasar el cursor por la cifra."
+        <EncabezadoOrdenable
+          clave="ultimo_costo_kilo"
+          titulo="Costo unitario del último ingreso real del producto al inventario en SIESA (entrada, no traslado). La fecha del ingreso aparece al pasar el cursor por la cifra"
+          {...comun}
         >
           Último costo
-        </th>
+        </EncabezadoOrdenable>
       ) : null}
     </tr>
   );
@@ -82,22 +185,36 @@ function TablaCostosAgro({
   const [busqueda, setBusqueda] = useState("");
   const [disponibilidad, setDisponibilidad] = useState<Disponibilidad>("todos");
   const [expandida, setExpandida] = useState<string | null>(null);
+  const [orden, setOrden] = useState<Orden>(ORDEN_INICIAL);
   const esCategoria = titulo === "Costo por categoría";
   const patron = normalizar(busqueda.trim());
   // La fila de detalle abarca las columnas de ESTA tabla; las de producto
   // llevan una más (último costo).
   const columnas = productos ? 10 : 9;
 
+  function alOrdenar(clave: ClaveOrden) {
+    setOrden((actual) =>
+      actual.clave === clave
+        ? { clave, descendente: !actual.descendente }
+        : // El nombre arranca alfabético (A→Z); las cifras, de mayor a menor.
+          { clave, descendente: clave !== "nombre" },
+    );
+  }
+
   const visibles = useMemo(
-    () => filas.filter((fila) => {
-      const coincide = !patron || normalizar(`${fila.clave} ${fila.nombre}`).includes(patron);
-      const coincideCosto =
-        disponibilidad === "todos" ||
-        (disponibilidad === "con-costo" && fila.costo != null) ||
-        (disponibilidad === "sin-costo" && fila.costo == null);
-      return coincide && coincideCosto;
-    }),
-    [filas, patron, disponibilidad],
+    () =>
+      ordenar(
+        filas.filter((fila) => {
+          const coincide = !patron || normalizar(`${fila.clave} ${fila.nombre}`).includes(patron);
+          const coincideCosto =
+            disponibilidad === "todos" ||
+            (disponibilidad === "con-costo" && fila.costo != null) ||
+            (disponibilidad === "sin-costo" && fila.costo == null);
+          return coincide && coincideCosto;
+        }),
+        orden,
+      ),
+    [filas, patron, disponibilidad, orden],
   );
 
   return (
@@ -155,7 +272,7 @@ function TablaCostosAgro({
             <div className="tabla-envoltorio">
               <table className={`tabla tabla--costos${productos ? " tabla--costos-inventario" : ""}`}>
                 <thead>
-                  <Encabezados producto={productos} />
+                  <Encabezados producto={productos} orden={orden} alOrdenar={alOrdenar} />
                 </thead>
                 <tbody>
                   {visibles.map((fila) => {
@@ -184,21 +301,7 @@ function TablaCostosAgro({
                               {(fila.productos?.length ?? 0) === 0 ? (
                                 <Vacio titulo="Sin productos en esta categoría" />
                               ) : (
-                                <div className="tabla-envoltorio matriz-categorias__detalle-tabla">
-                                  <table className="tabla tabla--costos tabla--costos-inventario">
-                                    <thead>
-                                      <Encabezados producto />
-                                    </thead>
-                                    <tbody>
-                                      {fila.productos.map((producto) => (
-                                        <tr key={producto.clave}>
-                                          <th scope="row">{producto.nombre}</th>
-                                          <Celdas fila={producto} producto />
-                                        </tr>
-                                      ))}
-                                    </tbody>
-                                  </table>
-                                </div>
+                                <ProductosDeCategoria productos={fila.productos} />
                               )}
                             </td>
                           </tr>
@@ -213,6 +316,38 @@ function TablaCostosAgro({
         </>
       )}
     </Tarjeta>
+  );
+}
+
+/** Tabla anidada de una categoría, con su propio orden (mayor a menor por venta). */
+function ProductosDeCategoria({ productos }: { productos: FilaCostoAgro[] }) {
+  const [orden, setOrden] = useState<Orden>(ORDEN_INICIAL);
+  const ordenados = useMemo(() => ordenar(productos, orden), [productos, orden]);
+
+  function alOrdenar(clave: ClaveOrden) {
+    setOrden((actual) =>
+      actual.clave === clave
+        ? { clave, descendente: !actual.descendente }
+        : { clave, descendente: clave !== "nombre" },
+    );
+  }
+
+  return (
+    <div className="tabla-envoltorio matriz-categorias__detalle-tabla">
+      <table className="tabla tabla--costos tabla--costos-inventario">
+        <thead>
+          <Encabezados producto orden={orden} alOrdenar={alOrdenar} />
+        </thead>
+        <tbody>
+          {ordenados.map((producto) => (
+            <tr key={producto.clave}>
+              <th scope="row">{producto.nombre}</th>
+              <Celdas fila={producto} producto />
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
   );
 }
 
