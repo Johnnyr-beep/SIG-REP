@@ -177,7 +177,7 @@ export function Tablero() {
               </div>
             </div>
 
-            <div className="rejilla rejilla--indicadores">
+            <div className="rejilla rejilla--indicadores rejilla--indicadores-amplia">
               <Indicador
                 etiqueta="Presupuesto del mes"
                 valor={grande(data.consolidado.presupuesto)}

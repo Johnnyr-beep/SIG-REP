@@ -133,7 +133,12 @@ export const MARCA_POR_DEFECTO: ClaveMarca = "carnes";
  * `:root[data-estilo="gerencial"]`, que `ProveedorMarca` sincroniza con la
  * marca elegida.
  */
-const MARCAS_GERENCIALES: readonly ClaveMarca[] = ["agropecuaria", "grupo-santacruz", "transantacruz"];
+const MARCAS_GERENCIALES: readonly ClaveMarca[] = [
+  "carnes",
+  "agropecuaria",
+  "grupo-santacruz",
+  "transantacruz",
+];
 
 export function usaEstiloGerencial(marca: Pick<Marca, "clave">): boolean {
   return MARCAS_GERENCIALES.includes(marca.clave);
@@ -143,6 +148,7 @@ export function usaEstiloGerencial(marca: Pick<Marca, "clave">): boolean {
 export function lemaEmpresa(marca: Pick<Marca, "clave">): string {
   if (marca.clave === "grupo-santacruz") return "Corporativo";
   if (marca.clave === "transantacruz") return "Transporte";
+  if (marca.clave === "carnes") return "Puntos de venta";
   return "Santa Cruz";
 }
 

@@ -3079,6 +3079,14 @@ textarea.campo__control {
   align-items: flex-end;
 }
 
+/* Un selector de archivo dentro de una fila comparte renglón con sus botones
+   en vez de ocupar el ancho entero y empujarlos a líneas aparte. */
+.fila--envolvente > .campo__control[type="file"] {
+  flex: 1 1 280px;
+  width: auto;
+  max-width: 480px;
+}
+
 .empujar {
   margin-left: auto;
 }
@@ -5640,8 +5648,7 @@ textarea.campo__control {
   color: #e8f1fa;
   font-size: 0.76rem;
   font-weight: 600;
-  white-space: nowrap;
-  text-overflow: ellipsis;
+  line-height: 1.15;
   border: 0;
   border-radius: 8px;
 }
@@ -5703,12 +5710,21 @@ textarea.campo__control {
 
 :root[data-estilo="gerencial"] .cabecera__titulo {
   position: relative;
+  display: -webkit-box;
   padding-left: 42px;
+  overflow: hidden;
   color: var(--agro-tinta);
-  font-size: 1.62rem;
+  /* Los títulos de Carnes son largos («Cumplimiento por punto de venta»):
+     en vez de cortarlos con puntos suspensivos, el tamaño cede un poco y la
+     segunda línea cabe dentro de los 72 px de la cabecera. */
+  font-size: clamp(1.15rem, 0.9rem + 0.75vw, 1.62rem);
   font-weight: 800;
   line-height: 1.1;
   letter-spacing: -0.02em;
+  white-space: normal;
+  text-overflow: clip;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
 }
 
 :root[data-estilo="gerencial"] .cabecera__titulo::before {
@@ -6540,6 +6556,13 @@ textarea.campo__control {
   color: rgba(255, 255, 255, 0.85);
 }
 
+/* Sobre el degradado, una variación en rojo o verde no se distingue del
+   fondo; el signo ▲/▼ ya dice el sentido y el texto va en blanco. */
+:root[data-estilo="gerencial"] .rejilla--indicadores .indicador .consolidado__variacion-mensual {
+  color: #ffffff;
+  font-weight: 700;
+}
+
 :root[data-estilo="gerencial"] .rejilla--indicadores .indicador__valor--mediano {
   font-size: 1.05rem;
 }
@@ -6551,6 +6574,17 @@ textarea.campo__control {
 :root[data-estilo="gerencial"] .rejilla--indicadores {
   grid-template-columns: repeat(auto-fit, minmax(168px, 1fr));
   align-items: start;
+}
+
+/* Con más de seis indicadores y etiquetas largas («Venta acumulada al corte
+   del mes anterior»), seis columnas de 168 px dejan tarjetas de alturas
+   dispares; cuatro columnas más anchas respiran y alinean las filas. */
+:root[data-estilo="gerencial"] .rejilla--indicadores.rejilla--indicadores-amplia {
+  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+}
+
+:root[data-estilo="gerencial"] .rejilla--indicadores-amplia .indicador {
+  min-height: 118px;
 }
 
 /* Fuera del dashboard las notas varían de largo: la tarjeta crece desde
