@@ -5869,6 +5869,76 @@ textarea.campo__control {
     radial-gradient(90% 40% at 50% 104%, rgba(120, 20, 30, 0.6), transparent 70%);
 }
 
+/* Barra lateral de Frigorífico Agropecuaria: la misma composición gerencial
+   con el verde corporativo del logo (#54a830), su versión profunda (#3f7f24)
+   y el verde claro del trazo (#84c06c). El fondo es un bosque casi negro para
+   que el blanco rinda; el verde vivo queda para lo activo, con texto oscuro
+   encima porque blanco sobre #54a830 solo da 3.0:1. */
+:root[data-marca="agropecuaria"][data-estilo="gerencial"] .barra-lateral {
+  color: #eef7ea;
+  background:
+    radial-gradient(30rem 18rem at 110% 108%, rgba(84, 168, 48, 0.55), transparent 62%),
+    linear-gradient(180deg, #0b2410 0%, #2f5f1b 100%);
+}
+
+:root[data-marca="agropecuaria"][data-estilo="gerencial"] .marca--sigrep,
+:root[data-marca="agropecuaria"][data-estilo="gerencial"] .marca__empresa {
+  border-bottom-color: rgba(200, 240, 180, 0.16);
+}
+
+:root[data-marca="agropecuaria"][data-estilo="gerencial"] .marca__grafico {
+  filter: drop-shadow(0 3px 6px rgba(132, 192, 108, 0.35));
+}
+
+:root[data-marca="agropecuaria"][data-estilo="gerencial"] .marca__grafico i {
+  background: #84c06c;
+}
+
+:root[data-marca="agropecuaria"][data-estilo="gerencial"] .marca--sigrep .marca__lema,
+:root[data-marca="agropecuaria"][data-estilo="gerencial"] .marca__empresa strong {
+  color: #c9e6bc;
+}
+
+:root[data-marca="agropecuaria"][data-estilo="gerencial"] .navegacion {
+  scrollbar-color: rgba(200, 240, 180, 0.3) transparent;
+}
+
+:root[data-marca="agropecuaria"][data-estilo="gerencial"] .navegacion__grupo {
+  color: #9ad67e;
+}
+
+:root[data-marca="agropecuaria"][data-estilo="gerencial"] .enlace-nav {
+  color: #eef7ea;
+}
+
+:root[data-marca="agropecuaria"][data-estilo="gerencial"] .enlace-nav:hover {
+  background: rgba(255, 255, 255, 0.09);
+}
+
+:root[data-marca="agropecuaria"][data-estilo="gerencial"] .enlace-nav[aria-current="page"] {
+  color: #0b1a06;
+  background: linear-gradient(135deg, #6fc14a, #54a830);
+  box-shadow: 0 6px 14px rgba(4, 28, 8, 0.42);
+}
+
+:root[data-marca="agropecuaria"][data-estilo="gerencial"] .enlace-nav__icono {
+  color: #d6ecc9;
+  border-color: rgba(220, 245, 205, 0.4);
+}
+
+:root[data-marca="agropecuaria"][data-estilo="gerencial"] .enlace-nav[aria-current="page"] .enlace-nav__icono {
+  color: #0b1a06;
+  background: rgba(255, 255, 255, 0.3);
+  border-color: rgba(10, 40, 5, 0.3);
+}
+
+:root[data-marca="agropecuaria"][data-estilo="gerencial"] .barra-lateral__ola {
+  background:
+    radial-gradient(70% 60% at 20% 130%, rgba(132, 192, 108, 0.55), transparent 62%),
+    radial-gradient(60% 55% at 78% 118%, rgba(63, 127, 36, 0.85), transparent 64%),
+    radial-gradient(90% 40% at 50% 104%, rgba(84, 168, 48, 0.5), transparent 70%);
+}
+
 /* Cabecera ──────────────────────────────────────────────────────────────── */
 
 :root[data-estilo="gerencial"] .cabecera {
