@@ -234,11 +234,44 @@ def test_un_error_de_la_api_en_un_producto_no_tumba_la_captura(
 def test_repetir_la_captura_del_mismo_dia_reemplaza_la_foto_sin_duplicar(
     sesion: Session, venta_agro: dict[str, AgroDimension], bodega_preferida: None
 ) -> None:
-    servicio = AgroCostosService(sesion, fuente=_fuente())
-    servicio.capturar(DIA, DIA, DIA)
+    # LOMO FINO también vendido en Montería: dos filas de foto, un solo producto.
+    monteria = _miembro(sesion, TipoDimension.CENTRO_OPERACION, "302", "MONTERIA")
+    plantilla = sesion.execute(select(AgroVentaLinea)).scalars().first()
+    assert plantilla is not None
+    sesion.add(
+        AgroVentaLinea(
+            periodo_id=plantilla.periodo_id,
+            fecha=DIA,
+            centro_id=monteria.id,
+            tipo_item_id=plantilla.tipo_item_id,
+            especie_id=plantilla.especie_id,
+            tipo_comercial_id=plantilla.tipo_comercial_id,
+            grupo_id=plantilla.grupo_id,
+            vendedor_id=plantilla.vendedor_id,
+            cliente_id=plantilla.cliente_id,
+            item_id=venta_agro["lomo"].id,
+            valor_bruto=Decimal("100"),
+            descuentos=Decimal("0"),
+            valor_subtotal=Decimal("100"),
+            total_neto=Decimal("100"),
+            total_costo=Decimal("50"),
+            kilos_total=Decimal("1"),
+            cantidad_inv=Decimal("1"),
+            lineas_facturadas=1,
+            es_impuesto=False,
+        )
+    )
+    sesion.flush()
+    fuente = _fuente()
+    fuente.bodegas_por_co["302"] = [BodegaSiesa("30202", "MONTERIA TAT", False)]
+    fuente.detalles[("30202", "1")] = _detalle("30202", "1", "47891.46")
+
+    servicio = AgroCostosService(sesion, fuente=fuente)
+    primera = servicio.capturar(DIA, DIA, DIA)
     servicio.capturar(DIA, DIA, DIA)
 
-    assert len(sesion.execute(select(AgroCostoInventario)).scalars().all()) == 2
+    assert (primera.productos, primera.con_costo, primera.sin_costo) == (2, 2, 0)
+    assert len(sesion.execute(select(AgroCostoInventario)).scalars().all()) == 3
     estado = servicio.estado()
     assert (estado.fecha, estado.productos, estado.con_costo) == (DIA, 2, 2)
 

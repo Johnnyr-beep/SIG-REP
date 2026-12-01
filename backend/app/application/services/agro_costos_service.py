@@ -286,6 +286,10 @@ class AgroCostosService:
                 )
             )
         ahora = ahora_utc()
+        # Los conteos son por producto, como `productos`: un producto vendido en
+        # los dos centros cuenta una vez, con costo si lo tiene en alguno.
+        items_con_costo: set[int] = set()
+        items_vistos: set[int] = set()
         for capturado in capturados:
             if capturado.error:
                 conteo.anotar_error(f"{capturado.pendiente.referencia}: {capturado.error}")
@@ -293,10 +297,9 @@ class AgroCostosService:
             if detalle is None:
                 continue
             valido = detalle.costo_valido
+            items_vistos.add(capturado.pendiente.item_id)
             if valido:
-                conteo.con_costo += 1
-            else:
-                conteo.sin_costo += 1
+                items_con_costo.add(capturado.pendiente.item_id)
             self._sesion.add(
                 AgroCostoInventario(
                     fecha=fecha,
@@ -311,6 +314,8 @@ class AgroCostosService:
                     capturado_en=ahora,
                 )
             )
+        conteo.con_costo = len(items_con_costo)
+        conteo.sin_costo = len(items_vistos - items_con_costo)
         self._sesion.flush()
 
     def _resultado(
