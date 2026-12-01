@@ -121,7 +121,7 @@ def test_sin_venta_el_estado_es_sin_datos_y_no_rompe(semilla: Semilla) -> None:
         "precio_costo": 0,
         "margen_negativo": 0,
         "clientes_en_riesgo": 0,
-        "servicios_baja_frecuencia": 0,
+        "baja_frecuencia": 0,
     }
     assert len(respuesta.pronostico.mensual.meses) == 12 + 3
     assert respuesta.decisiones[0].titulo == "Sin acciones urgentes"
@@ -218,7 +218,7 @@ def test_servicio_que_deja_de_facturarse_sale_con_su_frecuencia_habitual(
 
     respuesta = InteligenciaGerencialService(semilla.sesion).analizar(_filtros())
 
-    servicios = respuesta.alertas.servicios_baja_frecuencia
+    servicios = respuesta.alertas.baja_frecuencia
     assert [a.clave for a in servicios] == ["FLETE"]
     assert servicios[0].valor == Decimal("0")
     assert servicios[0].severidad.value == "alta"
@@ -234,7 +234,7 @@ def test_servicio_que_deja_de_facturarse_sale_con_su_frecuencia_habitual(
     dias_mes = sum(1 for d in range(1, CORTE.day + 1) if date(ANIO, MES, d).weekday() < 6)
     esperados = Decimal(dias_flete) / Decimal(dias_base) * Decimal(dias_mes)
     assert servicios[0].referencia == esperados.quantize(Decimal("0.1"))
-    assert any(d.ambito == "servicios" for d in respuesta.decisiones)
+    assert any(d.ambito == "frecuencia" for d in respuesta.decisiones)
 
 
 def test_el_pronostico_diario_usa_el_perfil_semanal_corregido_por_el_nivel(

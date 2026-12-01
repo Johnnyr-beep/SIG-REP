@@ -18,6 +18,7 @@ import { CuboComercialAgro } from "@/paginas/CuboComercialAgro";
 import { IngestaAgro } from "@/paginas/IngestaAgro";
 import { InteligenciaAgro } from "@/paginas/InteligenciaAgro";
 import { InteligenciaGerencialAgro } from "@/paginas/InteligenciaGerencialAgro";
+import { InteligenciaGerencialCarnes } from "@/paginas/InteligenciaGerencialCarnes";
 import { PresupuestoAgro } from "@/paginas/PresupuestoAgro";
 import { ReportesVentasAgro } from "@/paginas/ReportesVentasAgro";
 import { CostosMargenAgro } from "@/paginas/CostosMargenAgro";
@@ -343,6 +344,10 @@ export function App() {
                   <VentaDiaria asadero />
                 </AccesoModulo>
               }
+            />
+            <Route
+              path="inteligencia-gerencial"
+              element={<AccesoModulo permiso="PERMISO_CONSULTAR_INTELIGENCIA_GERENCIAL"><InteligenciaGerencialCarnes /></AccesoModulo>}
             />
             <Route
               path="cumplimiento"

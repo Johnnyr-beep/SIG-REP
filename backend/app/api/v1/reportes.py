@@ -20,6 +20,9 @@ from sqlalchemy import select
 from app.api.v1 import LecturaDep
 from app.application.services import exportacion_service
 from app.application.services.canales_facturados_service import ventas_facturadas_por_canal
+from app.application.services.inteligencia_gerencial_carnes_service import (
+    InteligenciaGerencialCarnesService,
+)
 from app.application.services.reportes_service import FiltrosReporte, ReportesService
 from app.application.services.tpv_service import RespuestaTpv, resumir_tpv
 from app.core.config import obtener_settings
@@ -27,6 +30,7 @@ from app.core.deps import (
     PERMISO_CONSULTAR_CLIENTES,
     PERMISO_CONSULTAR_COSTOS,
     PERMISO_CONSULTAR_CUMPLIMIENTO,
+    PERMISO_CONSULTAR_INTELIGENCIA_GERENCIAL,
     PERMISO_CONSULTAR_TABLERO,
     PERMISO_CONSULTAR_VENTA_DIARIA,
     PERMISO_COSTO_POR_CATEGORIA,
@@ -55,6 +59,7 @@ from app.domain.enums import AgrupacionClientes, Medida
 from app.infrastructure.fuentes.tpv import consultar_registros_tpv
 from app.infrastructure.models.organizacion import PuntoVenta
 from app.infrastructure.models.usuario import Usuario
+from app.schemas.inteligencia_gerencial import RespuestaInteligenciaGerencial
 from app.schemas.reportes import (
     RespuestaCanalesFacturados,
     RespuestaClientes,
@@ -214,6 +219,34 @@ def costos(
     if permisos_granulares and not usuario.tiene_permiso(PERMISO_COSTO_POR_PRODUCTO):
         respuesta.productos = []
     return respuesta
+
+
+@router.get(
+    "/inteligencia-gerencial",
+    response_model=RespuestaInteligenciaGerencial,
+    summary="Diagnostico, incumplimientos, alertas, pronostico y decisiones",
+)
+def inteligencia_gerencial(
+    usuario: Annotated[
+        Usuario, Depends(exigir_permiso_consulta(PERMISO_CONSULTAR_INTELIGENCIA_GERENCIAL))
+    ],
+    sesion: SesionDep,
+    periodo: str = PeriodoQuery,
+    hasta: date | None = None,
+    grupo: str | None = None,
+    punto_venta: str | None = PuntoVentaQuery,
+    categoria: str | None = None,
+) -> RespuestaInteligenciaGerencial:
+    """Las seis preguntas de la gerencia sobre el corte, en una respuesta.
+
+    Siempre en pesos. Compone el tablero, el cumplimiento, los costos y los
+    clientes con el mismo perimetro (grupo, puntos, categoria y alcance del
+    usuario) mas una historia diaria de quince meses, y aplica reglas
+    explicitas que la propia respuesta publica (`motivos`, `metodo`, `base`).
+    """
+    return InteligenciaGerencialCarnesService(sesion).analizar(
+        _filtros(usuario, periodo, hasta, grupo, punto_venta, categoria, Medida.VALOR)
+    )
 
 
 @router.get("/costos/tpv", response_model=RespuestaTpv, summary="Acumulación y cierre de TPV")

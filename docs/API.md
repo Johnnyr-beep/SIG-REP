@@ -226,6 +226,25 @@ con alcance restringido por PDV porque la fuente no identifica el punto POS. Si
 el mes solicitado no tiene filas, retrocede hasta 12 meses y devuelve el último
 mes disponible en `periodo`; `periodo_solicitado` conserva la elección original.
 
+### Inteligencia gerencial
+
+```
+GET /reportes/inteligencia-gerencial?periodo=2026-11[&hasta=&grupo=&punto_venta=&categoria=]
+```
+
+Permiso `PERMISO_CONSULTAR_INTELIGENCIA_GERENCIAL`. **El mismo contrato y el
+mismo motor** que `GET /agro/inteligencia-gerencial` (ver la sección de
+Agropecuaria para los bloques y sus reglas); `unidad` vale `carnes`. Lo que
+cambia son las entradas: los ejes de incumplimiento son `punto_venta` y
+`grupo` (del cumplimiento y del tablero), el costo de referencia del precio
+es el **costo promedio de facturación por kilo** —no hay último costo de
+ingreso—, por lo que la alerta de precio solo señala productos *al costo*
+(margen entre 0 y 5 %) y la de margen negativo los que pierden; y la
+frecuencia se vigila en **todos los productos** (un corte que se vendía a
+diario y desaparece es un quiebre de inventario). La historia de quince meses
+respeta el perímetro del reporte: grupo, puntos pedidos, categoría y alcance
+del usuario.
+
 ### Venta diaria
 
 ```

@@ -25,7 +25,6 @@ from enum import StrEnum
 from pydantic import Field
 
 from app.domain.enums import Semaforo
-from app.schemas.agro import IndicadoresAgro
 from app.schemas.common import DecimalStr, EsquemaBase
 
 # ── 1 y 2. Diagnóstico ────────────────────────────────────────────────────────
@@ -38,6 +37,31 @@ class EstadoGeneral(StrEnum):
     ATENCION = "atencion"
     CRITICO = "critico"
     SIN_DATOS = "sin_datos"
+
+
+class IndicadoresGerencial(EsquemaBase):
+    """El consolidado del corte, **siempre en pesos**, común a las dos unidades.
+
+    Es el subconjunto de `IndicadoresAgro` y de `FilaIndicadores` (carnes) que
+    la lectura gerencial necesita. Las dos unidades lo llenan desde su propio
+    resumen; la pantalla es una sola.
+    """
+
+    venta: DecimalStr
+    kilos: DecimalStr
+    presupuesto: DecimalStr | None = None
+    cumplimiento: DecimalStr | None = None
+    ideal: DecimalStr | None = None
+    brecha: DecimalStr | None = None
+    semaforo: Semaforo = Semaforo.SIN_PRESUPUESTO
+    proyeccion: DecimalStr | None = None
+    cumplimiento_proyectado: DecimalStr | None = None
+    venta_diaria_promedio: DecimalStr | None = None
+    venta_diaria_requerida: DecimalStr | None = None
+    dias_habiles: DecimalStr | None = None
+    dias_trabajados: DecimalStr | None = None
+    margen_valor: DecimalStr | None = None
+    margen_porcentaje: DecimalStr | None = None
 
 
 class ComparacionPeriodo(EsquemaBase):
@@ -70,9 +94,9 @@ class DiagnosticoGerencial(EsquemaBase):
     #: Por qué el estado es el que es, una razón por línea. Son las reglas que
     #: se aplicaron, escritas; la pantalla las enseña y nadie tiene que adivinar.
     motivos: list[str]
-    #: El consolidado del corte, el mismo bloque del resumen (venta, margen,
-    #: cumplimiento, ideal, proyección, venta diaria requerida…).
-    indicadores: IndicadoresAgro
+    #: El consolidado del corte, en pesos (venta, margen, cumplimiento, ideal,
+    #: proyección, venta diaria requerida…).
+    indicadores: IndicadoresGerencial
     mes_anterior: ComparacionPeriodo | None = None
     anio_anterior: ComparacionPeriodo | None = None
 
@@ -120,7 +144,9 @@ class TipoAlertaGerencial(StrEnum):
     PRECIO_CERCA_COSTO = "precio_cerca_costo"
     MARGEN_NEGATIVO = "margen_negativo"
     CLIENTE_EN_RIESGO = "cliente_en_riesgo"
-    SERVICIO_BAJA_FRECUENCIA = "servicio_baja_frecuencia"
+    #: Un ítem que se factura menos días de lo habitual: los servicios en
+    #: Agropecuaria, cualquier producto en Carnes.
+    BAJA_FRECUENCIA = "baja_frecuencia"
 
 
 class Severidad(StrEnum):
@@ -154,7 +180,7 @@ class AlertasGerencial(EsquemaBase):
     precio_costo: list[AlertaGerencial]
     margen_negativo: list[AlertaGerencial]
     clientes_en_riesgo: list[AlertaGerencial]
-    servicios_baja_frecuencia: list[AlertaGerencial]
+    baja_frecuencia: list[AlertaGerencial]
     #: Cuántas se calcularon antes de recortar cada lista a su tope.
     totales: dict[str, int]
     #: Qué se consideró «normal» y desde cuándo, para que la alerta se pueda
@@ -283,6 +309,9 @@ class DecisionGerencial(EsquemaBase):
 
 
 class RespuestaInteligenciaGerencial(EsquemaBase):
+    #: `agropecuaria` o `carnes`: la pantalla elige con esto los rótulos de
+    #: los ejes y de la alerta de frecuencia.
+    unidad: str
     periodo: str
     fecha_corte: date
     diagnostico: DiagnosticoGerencial

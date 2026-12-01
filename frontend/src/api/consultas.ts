@@ -11,6 +11,7 @@ import type { UseMutationResult, UseQueryResult } from "@tanstack/react-query";
 
 import { descargar, enviarArchivo, peticion } from "./cliente";
 import type { ValorParametro } from "./cliente";
+import type { RespuestaInteligenciaGerencial } from "./tiposGerencial";
 
 import type {
   CambioClave,
@@ -265,6 +266,32 @@ export function useTablero(
         parametros: comoParametros(filtros),
       }),
     staleTime: 60_000,
+  });
+}
+
+/**
+ * Las seis preguntas de la gerencia sobre el corte, para Carnes.
+ *
+ * Siempre en pesos: `medida` no viaja y la clave de caché no la incluye, para
+ * que conmutar a kilos en otra pantalla no invalide este análisis.
+ */
+export function useInteligenciaGerencial(
+  filtros: FiltrosReporte,
+): UseQueryResult<RespuestaInteligenciaGerencial> {
+  const parametros = {
+    periodo: filtros.periodo,
+    hasta: filtros.hasta,
+    grupo: filtros.grupo,
+    punto_venta: filtros.punto_venta,
+    categoria: filtros.categoria,
+  };
+  return useQuery({
+    queryKey: ["reporte", "inteligencia-gerencial", parametros],
+    queryFn: () =>
+      peticion<RespuestaInteligenciaGerencial>("/reportes/inteligencia-gerencial", {
+        parametros,
+      }),
+    staleTime: 5 * 60_000,
   });
 }
 

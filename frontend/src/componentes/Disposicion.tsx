@@ -47,6 +47,7 @@ const MENU_CARNES: GrupoNav[] = [
     titulo: "Tableros gerenciales",
     items: [
       { ruta: "/", etiqueta: "Tablero", icono: "◱", permiso: "PERMISO_CONSULTAR_TABLERO" },
+      { ruta: "/inteligencia-gerencial", etiqueta: "Inteligencia gerencial", icono: "◈", permiso: "PERMISO_CONSULTAR_INTELIGENCIA_GERENCIAL" },
       { ruta: "/cumplimiento", etiqueta: "Cumplimiento por PDV", icono: "▤", permiso: "PERMISO_CONSULTAR_CUMPLIMIENTO" },
       { ruta: "/venta-per-capita", etiqueta: "Venta per cápita", icono: "÷", permiso: "PERMISO_CONSULTAR_CUMPLIMIENTO" },
       { ruta: "/costos", etiqueta: "Costos y margen", icono: "◒", permiso: "PERMISO_CONSULTAR_COSTOS" },
@@ -266,6 +267,7 @@ const TITULOS: Record<string, string> = {
   "/frias/calendario": "Días hábiles de Carnes Frías",
   "/frias/ingesta": "Ingesta de Carnes Frías",
   "/": "Tablero gerencial",
+  "/inteligencia-gerencial": "Inteligencia gerencial",
   "/cumplimiento": "Cumplimiento por punto de venta",
   "/venta-per-capita": "Venta per cápita",
   "/costos": "Costos y margen",

@@ -23,13 +23,13 @@ Dos decisiones que conviene tener presentes al leer el código:
 from __future__ import annotations
 
 from collections import defaultdict
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import date, timedelta
 from decimal import Decimal
 
 from sqlalchemy import Select, case, func, select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import InstrumentedAttribute, Session
 
 from app.application.services.calendario_service import CalendarioService, DiasZona
 from app.application.services.periodos import (
@@ -1459,6 +1459,84 @@ class ReportesService:
     def _aplicar_filtro_puntos(self, consulta: Select, ctx: _Contexto) -> Select:  # type: ignore[type-arg]
         """Restringe la consulta a los puntos visibles del contexto."""
         return consulta.where(VentaLinea.punto_venta_id.in_(list(ctx.puntos) or [-1]))
+
+    def agregar_rango(
+        self,
+        filtros: FiltrosReporte,
+        desde: date,
+        hasta: date,
+        columnas: Sequence[InstrumentedAttribute[object]],
+    ) -> dict[tuple[object, ...], Totales]:
+        """`GROUP BY` sobre un rango de fechas **cualquiera**, con el perímetro del reporte.
+
+        Es la puerta que usa la inteligencia gerencial para mirar meses
+        anteriores —el mismo corte del mes pasado, el perfil por día de la
+        semana del trimestre, el ritmo de compra de un cliente— sin reescribir
+        el perímetro: pasa por `_consulta_alcance` (grupo, puntos pedidos y,
+        sobre todo, el alcance del usuario) y por el filtro de categoría,
+        exactamente igual que cualquier reporte. El `periodo_id` se acota a los
+        meses del rango para que la consulta use el índice caliente.
+        """
+        puntos = self._puntos_visibles(filtros)
+        categoria_id = (
+            self._categoria_por_nombre(filtros.categoria).id if filtros.categoria else None
+        )
+        periodos = [
+            fila.id
+            for fila in self._sesion.execute(
+                select(Periodo).where(
+                    (Periodo.anio * 100 + Periodo.mes) >= desde.year * 100 + desde.month,
+                    (Periodo.anio * 100 + Periodo.mes) <= hasta.year * 100 + hasta.month,
+                )
+            ).scalars()
+        ]
+        criterios = [
+            VentaLinea.periodo_id.in_(periodos or [-1]),
+            VentaLinea.fecha >= desde,
+            VentaLinea.fecha <= hasta,
+            VentaLinea.punto_venta_id.in_(list(puntos) or [-1]),
+        ]
+        if categoria_id is not None:
+            criterios.append(VentaLinea.categoria_id == categoria_id)
+        consulta: Select[tuple[object, ...]] = (
+            select(*columnas, *COLUMNAS_TOTALES).where(*criterios).group_by(*columnas)
+        )
+        anchura = len(columnas)
+        return {
+            tuple(fila[:anchura]): _totales_de(*fila[anchura:])
+            for fila in self._sesion.execute(consulta)
+        }
+
+    def presupuesto_por_periodo(
+        self, filtros: FiltrosReporte, desde: date, hasta: date
+    ) -> dict[str, Decimal]:
+        """`{"2026-08": Σ monto}` de los puntos visibles, mes a mes del rango.
+
+        Es el presupuesto en **pesos** del mismo perímetro que `agregar_rango`
+        (grupo, puntos pedidos, alcance y categoría), para poner la meta al
+        lado de la venta de cada mes en la inteligencia gerencial. Los meses
+        sin presupuesto cargado no aparecen: ahí no hay vara, no es cero.
+        """
+        puntos = self._puntos_visibles(filtros)
+        consulta = (
+            select(Periodo.anio, Periodo.mes, func.sum(Presupuesto.monto))
+            .join(Periodo, Presupuesto.periodo_id == Periodo.id)
+            .where(
+                (Periodo.anio * 100 + Periodo.mes) >= desde.year * 100 + desde.month,
+                (Periodo.anio * 100 + Periodo.mes) <= hasta.year * 100 + hasta.month,
+                Presupuesto.punto_venta_id.in_(list(puntos) or [-1]),
+            )
+            .group_by(Periodo.anio, Periodo.mes)
+        )
+        if filtros.categoria:
+            consulta = consulta.where(
+                Presupuesto.categoria_id == self._categoria_por_nombre(filtros.categoria).id
+            )
+        return {
+            f"{int(anio):04d}-{int(mes):02d}": Decimal(monto)
+            for anio, mes, monto in self._sesion.execute(consulta)
+            if monto is not None and Decimal(monto) > CERO
+        }
 
     def _venta_y_costo_conocidos(self, ctx: _Contexto) -> tuple[Decimal, Decimal]:
         """Suma venta y costo solo de líneas cuyo costo fue informado."""

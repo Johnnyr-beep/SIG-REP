@@ -14,6 +14,7 @@ import type { UseMutationResult, UseQueryResult } from "@tanstack/react-query";
 import { descargar, enviarArchivo, peticion } from "./cliente";
 import type { ValorParametro } from "./cliente";
 import type { Medida } from "./tipos";
+import type { RespuestaInteligenciaGerencial } from "./tiposGerencial";
 import type {
   BloqueMensual,
   CalendarioAgro,
@@ -44,7 +45,6 @@ import type {
   RespuestaCuboAgro,
   RespuestaDetalleVentaComercialAgro,
   RespuestaInteligencia,
-  RespuestaInteligenciaGerencial,
   RespuestaResumenAgro,
   RespuestaSerieMensualAgro,
   RespuestaCostosAgro,

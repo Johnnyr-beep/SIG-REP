@@ -13,6 +13,7 @@ const PERMISOS = [
   ["PERMISO_CONSULTAR_PDV", "Consultar puntos de venta"],
   ["PERMISO_VENTA_DIARIA_ASADERO", "Consultar venta diaria de Asadero"],
   ["PERMISO_CONSULTAR_TABLERO", "Consultar tablero"],
+  ["PERMISO_CONSULTAR_INTELIGENCIA_GERENCIAL", "Consultar inteligencia gerencial"],
   ["PERMISO_CONSULTAR_CUMPLIMIENTO", "Consultar cumplimiento"],
   ["PERMISO_CONSULTAR_COSTOS", "Consultar costos y margen"],
   ["PERMISO_CONSULTAR_INVENTARIO", "Consultar inventario por punto de venta"],
