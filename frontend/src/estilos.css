@@ -894,6 +894,206 @@ textarea {
   color: var(--texto-suave);
 }
 
+/* ── Inteligencia gerencial ─────────────────────────────────────────────── */
+
+/* El estado general es la primera lectura de la pantalla: un bloque teñido
+   con el tono del diagnóstico y, al lado, las razones escritas. Sin franja
+   lateral: el tinte y el borde completo ya dicen el tono. */
+.gerencial__estado {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+  gap: var(--espacio-5);
+  padding: var(--espacio-5);
+  border: 1px solid var(--borde);
+  border-radius: var(--radio);
+  background: var(--superficie);
+}
+
+.gerencial__estado--exito {
+  background: color-mix(in srgb, var(--exito) 7%, var(--superficie));
+  border-color: color-mix(in srgb, var(--exito) 30%, var(--borde));
+}
+
+.gerencial__estado--aviso {
+  background: color-mix(in srgb, var(--aviso) 9%, var(--superficie));
+  border-color: color-mix(in srgb, var(--aviso) 35%, var(--borde));
+}
+
+.gerencial__estado--peligro {
+  background: color-mix(in srgb, var(--peligro) 7%, var(--superficie));
+  border-color: color-mix(in srgb, var(--peligro) 32%, var(--borde));
+}
+
+.gerencial__estado h2 {
+  margin: 0 0 var(--espacio-2);
+  font-size: 1.5rem;
+  letter-spacing: -0.015em;
+}
+
+.gerencial__titular {
+  margin: 0;
+  font-size: 1rem;
+  color: var(--texto);
+}
+
+.gerencial__motivos {
+  margin: 0;
+  padding: 0 0 0 1.1rem;
+  display: grid;
+  gap: var(--espacio-2);
+  font-size: 0.86rem;
+  color: var(--texto-suave);
+  align-content: center;
+}
+
+.gerencial__decisiones {
+  display: grid;
+  gap: var(--espacio-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: decision;
+}
+
+.gerencial__decision {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: var(--espacio-3);
+  align-items: start;
+  padding: var(--espacio-3) 0;
+  border-bottom: 1px solid var(--borde);
+}
+
+.gerencial__decision:last-child {
+  border-bottom: 0;
+  padding-bottom: 0;
+}
+
+.gerencial__decision-texto strong,
+.gerencial__decision-texto span {
+  display: block;
+}
+
+.gerencial__decision-texto span {
+  margin-top: 2px;
+  color: var(--texto-suave);
+  font-size: 0.88rem;
+}
+
+.gerencial__alertas,
+.gerencial__rentabilidad {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--espacio-4);
+}
+
+.gerencial__rentabilidad {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.gerencial__lista {
+  display: grid;
+  gap: var(--espacio-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.gerencial__alerta {
+  display: grid;
+  gap: 4px;
+  padding-bottom: var(--espacio-3);
+  border-bottom: 1px solid var(--borde);
+}
+
+.gerencial__alerta:last-child {
+  border-bottom: 0;
+  padding-bottom: 0;
+}
+
+.gerencial__alerta-cabecera {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--espacio-2);
+  align-items: center;
+  justify-content: space-between;
+}
+
+.gerencial__alerta-detalle {
+  margin: 0;
+  color: var(--texto-suave);
+  font-size: 0.86rem;
+}
+
+.gerencial__alerta-impacto {
+  font-size: 0.82rem;
+  font-weight: 600;
+}
+
+.gerencial__pronostico-cifras {
+  margin-bottom: var(--espacio-4);
+}
+
+.gerencial__diario,
+.gerencial__mensual {
+  padding-top: var(--espacio-4);
+  border-top: 1px solid var(--borde);
+}
+
+.gerencial__diario h3,
+.gerencial__mensual h3 {
+  margin: 0 0 var(--espacio-1);
+  font-size: 0.98rem;
+}
+
+.gerencial__diario > .suave,
+.gerencial__mensual > .suave {
+  margin: 0 0 var(--espacio-3);
+  font-size: 0.86rem;
+}
+
+.gerencial__mensual {
+  margin-top: var(--espacio-4);
+}
+
+.gerencial__ranking {
+  display: grid;
+  gap: var(--espacio-3);
+  padding: var(--espacio-3) var(--espacio-4) var(--espacio-4);
+}
+
+.gerencial__ranking .tabla {
+  font-size: 0.82rem;
+}
+
+.gerencial__ranking-titulo {
+  padding: var(--espacio-2) 0;
+  text-align: left;
+  font-weight: 700;
+  font-size: 0.72rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--texto-suave);
+  caption-side: top;
+}
+
+.gerencial .numero.negativo {
+  color: var(--peligro);
+}
+
+@media (max-width: 1100px) {
+  .gerencial__rentabilidad {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 860px) {
+  .gerencial__estado,
+  .gerencial__alertas {
+    grid-template-columns: 1fr;
+  }
+}
+
 /* ── Indicadores ─────────────────────────────────────────────────────────── */
 
 .indicador {

@@ -573,6 +573,35 @@ ponderados. Es `null` si ningún centro tiene presupuesto, y **también** si alg
 lo tiene y no tiene días hábiles: ahí el término es incalculable, y sumar solo el
 resto publicaría una referencia más baja que la real con pinta de completa.
 
+### Inteligencia gerencial
+
+```
+GET /agro/inteligencia-gerencial?periodo=2026-11[&hasta=&centro=&tipo_item=&especie=&tipo_comercial=]
+    -> {periodo, fecha_corte, diagnostico, incumplimientos, alertas, rentabilidad,
+        pronostico: {diario, mensual}, decisiones, filtros}
+```
+
+Permiso `PERMISO_AGRO_CONSULTAR_INTELIGENCIA_GERENCIAL`. Siempre en pesos y
+por período (`medida` y `desde` no aplican). La respuesta está organizada por
+las seis preguntas que debe poder contestar la gerencia en cinco minutos, y
+cada bloque publica la regla que lo produjo:
+
+| Pregunta | Bloque | De dónde sale |
+|---|---|---|
+| ¿Cómo está la empresa? ¿Ganamos o perdemos? | `diagnostico` | El consolidado del resumen (`IndicadoresAgro`) más la comparación **al mismo día** del mes anterior y del mismo mes del año anterior. `estado` ∈ `bien` · `atencion` · `critico` · `sin_datos`; `motivos` lista las reglas aplicadas (semáforo, cierre proyectado < 100 %, margen negativo, caída de venta ≥ 10 %, caída de margen ≥ 5 puntos). |
+| ¿Qué áreas incumplen? | `incumplimientos` | Filas en amarillo o rojo del resumen por centro, especie, tipo comercial y vendedor, con `faltante_a_la_fecha = presupuesto × ideal − venta`. Los ejes sin presupuesto se declaran en `ejes_sin_presupuesto`. |
+| ¿Dónde hay problemas? | `alertas` | `precio_costo` (venta/kg por debajo del último costo de ingreso, o a menos del 5 % sobre él), `margen_negativo` (costo de facturación), `clientes_en_riesgo` (más del doble de su intervalo habitual de compra sin comprar, mínimo 7 días; intervalo = mediana de los últimos 3 meses), `servicios_baja_frecuencia` (facturado en menos del 60 % de los días esperados según su frecuencia de los 3 meses anteriores). `base` publica los umbrales. Los miembros con venta inferior al 0,1 % del total no entran. |
+| ¿Qué decisiones tomar hoy? | `decisiones` | Reglas sobre los bloques anteriores, con prioridad y la ruta de la pantalla donde se profundiza. |
+| ¿Qué puede pasar? | `pronostico.diario` | Perfil de venta por día de la semana de los 3 meses anteriores, reescalado por el nivel de este mes (`factor_nivel`, acotado a 0,5–1,5). Publica la curva real + estimada, la meta acumulada lineal y, al lado, la proyección lineal del resumen. |
+| | `pronostico.mensual` | Doce meses reales y tres estimados: **estacional** (mismo mes del año anterior × variación interanual de los 3 últimos meses completos) cuando hay año anterior; **promedio móvil** de 3 meses cuando no. El presupuesto mensual solo viaja sin filtros de catálogo. |
+| Rentabilidad | `rentabilidad` | Por producto, cliente y vendedor: los 10 de mayor margen en pesos y los 10 de peor margen porcentual entre los que superan la venta mínima. |
+
+Con un filtro de catálogo activo (`especie`, `tipo_comercial`, `tipo_item`) el
+presupuesto del consolidado se recorta a esos miembros cuando el plan es de la
+misma dimensión, y se vacía cuando no se puede proyectar (la venta de RES
+contra el plan de centro no tiene vara). Esto aplica también a
+`/agro/reportes/resumen`.
+
 ### Presupuesto
 
 ```

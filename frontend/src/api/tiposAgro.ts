@@ -54,6 +54,163 @@ export interface RespuestaInteligencia {
   recomendaciones: RecomendacionComercial[];
 }
 
+// ── Inteligencia gerencial ──────────────────────────────────────────────────
+
+export type EstadoGeneral = "bien" | "atencion" | "critico" | "sin_datos";
+export type SeveridadGerencial = "alta" | "media" | "baja";
+export type TipoAlertaGerencial =
+  | "precio_bajo_costo"
+  | "precio_cerca_costo"
+  | "margen_negativo"
+  | "cliente_en_riesgo"
+  | "servicio_baja_frecuencia";
+
+export interface ComparacionPeriodoGerencial {
+  periodo: string;
+  desde: string;
+  hasta: string;
+  venta: string;
+  kilos: string;
+  margen_valor: string | null;
+  margen_porcentaje: string | null;
+  variacion_venta: string | null;
+  variacion_kilos: string | null;
+  variacion_margen_puntos: string | null;
+}
+
+export interface DiagnosticoGerencial {
+  estado: EstadoGeneral;
+  titular: string;
+  motivos: string[];
+  indicadores: IndicadoresAgro;
+  mes_anterior: ComparacionPeriodoGerencial | null;
+  anio_anterior: ComparacionPeriodoGerencial | null;
+}
+
+export interface FilaIncumplimientoGerencial {
+  eje: string;
+  clave: string;
+  nombre: string;
+  venta: string;
+  presupuesto: string;
+  cumplimiento: string;
+  ideal: string | null;
+  brecha: string | null;
+  faltante_a_la_fecha: string;
+  proyeccion: string | null;
+  cumplimiento_proyectado: string | null;
+  venta_diaria_requerida: string | null;
+  semaforo: Semaforo;
+}
+
+export interface IncumplimientosGerencial {
+  ejes: string[];
+  ejes_sin_presupuesto: string[];
+  filas: FilaIncumplimientoGerencial[];
+  total_rojos: number;
+  total_amarillos: number;
+}
+
+export interface AlertaGerencial {
+  tipo: TipoAlertaGerencial;
+  severidad: SeveridadGerencial;
+  clave: string;
+  nombre: string;
+  titulo: string;
+  detalle: string;
+  valor: string | null;
+  referencia: string | null;
+  variacion: string | null;
+  impacto: string | null;
+  fecha: string | null;
+}
+
+export interface AlertasGerencial {
+  precio_costo: AlertaGerencial[];
+  margen_negativo: AlertaGerencial[];
+  clientes_en_riesgo: AlertaGerencial[];
+  servicios_baja_frecuencia: AlertaGerencial[];
+  totales: Record<string, number>;
+  base: Record<string, string>;
+}
+
+export interface FilaRentabilidadGerencial {
+  clave: string;
+  nombre: string;
+  venta: string;
+  kilos: string;
+  margen_valor: string | null;
+  margen_porcentaje: string | null;
+  participacion: string | null;
+}
+
+export interface RankingRentabilidadGerencial {
+  eje: string;
+  mejores: FilaRentabilidadGerencial[];
+  peores: FilaRentabilidadGerencial[];
+  venta_minima: string;
+  sin_margen: number;
+}
+
+export interface PuntoPronosticoDiario {
+  fecha: string;
+  real: string | null;
+  estimado: string | null;
+  acumulado: string;
+  meta_acumulada: string | null;
+}
+
+export interface PronosticoDiarioGerencial {
+  dias: PuntoPronosticoDiario[];
+  venta_a_la_fecha: string;
+  cierre_estimado: string;
+  cierre_lineal: string | null;
+  presupuesto: string | null;
+  cumplimiento_estimado: string | null;
+  venta_diaria_requerida: string | null;
+  factor_nivel: string | null;
+  base: string[];
+  metodo: string;
+}
+
+export interface PuntoPronosticoMensual {
+  periodo: string;
+  real: string | null;
+  estimado: string | null;
+  presupuesto: string | null;
+  anio_anterior: string | null;
+  metodo: string | null;
+}
+
+export interface PronosticoMensualGerencial {
+  meses: PuntoPronosticoMensual[];
+  variacion_interanual: string | null;
+  promedio_tres_meses: string | null;
+}
+
+export interface DecisionGerencial {
+  prioridad: SeveridadGerencial;
+  titulo: string;
+  detalle: string;
+  ambito: string;
+  ruta: string | null;
+}
+
+export interface RespuestaInteligenciaGerencial {
+  periodo: string;
+  fecha_corte: string;
+  diagnostico: DiagnosticoGerencial;
+  incumplimientos: IncumplimientosGerencial;
+  alertas: AlertasGerencial;
+  rentabilidad: RankingRentabilidadGerencial[];
+  pronostico: {
+    diario: PronosticoDiarioGerencial;
+    mensual: PronosticoMensualGerencial;
+  };
+  decisiones: DecisionGerencial[];
+  filtros: Record<string, string | null>;
+}
+
 export interface FilaVentaComercialAgro {
   tipo_comercial: string;
   especie: string;

@@ -45,6 +45,7 @@ from app.application.services.agro_presupuesto_mensual_service import (
 from app.application.services.agro_presupuesto_service import AgroPresupuestoService
 from app.application.services.agro_reportes_service import AgroReportesService, FiltrosAgro
 from app.application.services.inteligencia_comercial_service import InteligenciaComercialService
+from app.application.services.inteligencia_gerencial_service import InteligenciaGerencialService
 from app.core.db import UnidadDatos, sesion_ambito
 from app.core.deps import (
     PERMISO_AGRO_CONFIGURAR_DIMENSIONES_CUBO,
@@ -55,6 +56,7 @@ from app.core.deps import (
     PERMISO_AGRO_CONSULTAR_CUBO_COMERCIAL,
     PERMISO_AGRO_CONSULTAR_INGESTA,
     PERMISO_AGRO_CONSULTAR_INTELIGENCIA_COMERCIAL,
+    PERMISO_AGRO_CONSULTAR_INTELIGENCIA_GERENCIAL,
     PERMISO_AGRO_CONSULTAR_PRESUPUESTO,
     PERMISO_AGRO_CONSULTAR_REPORTES_VENTAS,
     PERMISO_AGRO_CONSULTAR_RESUMEN,
@@ -120,6 +122,7 @@ from app.schemas.agro import (
     ServicioMensualSalida,
 )
 from app.schemas.inteligencia import RespuestaInteligencia
+from app.schemas.inteligencia_gerencial import RespuestaInteligenciaGerencial
 
 TIPO_XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 
@@ -745,6 +748,7 @@ def dimensiones(
                 PERMISO_AGRO_CONSULTAR_CRUCE_COMERCIAL,
                 PERMISO_AGRO_CONSULTAR_VENTA_DIARIA,
                 PERMISO_AGRO_CONSULTAR_INTELIGENCIA_COMERCIAL,
+                PERMISO_AGRO_CONSULTAR_INTELIGENCIA_GERENCIAL,
                 PERMISO_AGRO_CONSULTAR_TAT,
             )
         ),
@@ -796,6 +800,38 @@ def inteligencia(
     periodo: str = PeriodoQuery,
 ) -> RespuestaInteligencia:
     return InteligenciaComercialService(sesion).analizar(periodo)
+
+
+@router.get(
+    "/inteligencia-gerencial",
+    response_model=RespuestaInteligenciaGerencial,
+    summary="Diagnostico, incumplimientos, alertas, pronostico y decisiones",
+)
+def inteligencia_gerencial(
+    usuario: Annotated[
+        Usuario,
+        Depends(exigir_permiso_consulta_agro(PERMISO_AGRO_CONSULTAR_INTELIGENCIA_GERENCIAL)),
+    ],
+    sesion: SesionDep,
+    peticion: Request,
+    periodo: str = PeriodoQuery,
+    hasta: date | None = None,
+    centro: str | None = None,
+    tipo_item: str | None = TipoItemQuery,
+    especie: str | None = EspecieQuery,
+    tipo_comercial: str | None = TipoComercialQuery,
+) -> RespuestaInteligenciaGerencial:
+    """Las seis preguntas de la gerencia sobre el corte, en una respuesta.
+
+    Siempre en pesos: el margen y la meta son conceptos monetarios. Compone el
+    resumen por eje, costos y margen y una historia diaria de quince meses con
+    los mismos filtros, y aplica reglas explicitas que la propia respuesta
+    publica (`motivos`, `metodo`, `base`).
+    """
+    validar_filtros_agro(usuario, peticion)
+    return InteligenciaGerencialService(sesion).analizar(
+        _filtros(periodo, hasta, None, centro, Medida.VALOR, tipo_item, especie, tipo_comercial)
+    )
 
 
 @router.put(

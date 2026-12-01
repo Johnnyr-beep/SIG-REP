@@ -17,6 +17,7 @@ import { CruceAgro } from "@/paginas/CruceAgro";
 import { CuboComercialAgro } from "@/paginas/CuboComercialAgro";
 import { IngestaAgro } from "@/paginas/IngestaAgro";
 import { InteligenciaAgro } from "@/paginas/InteligenciaAgro";
+import { InteligenciaGerencialAgro } from "@/paginas/InteligenciaGerencialAgro";
 import { PresupuestoAgro } from "@/paginas/PresupuestoAgro";
 import { ReportesVentasAgro } from "@/paginas/ReportesVentasAgro";
 import { CostosMargenAgro } from "@/paginas/CostosMargenAgro";
@@ -90,6 +91,7 @@ function Restringido({
 
 const RUTAS_POR_PERMISO: Record<string, string> = {
   PERMISO_AGRO_CONSULTAR_RESUMEN: "/agro",
+  PERMISO_AGRO_CONSULTAR_INTELIGENCIA_GERENCIAL: "/agro/inteligencia-gerencial",
   PERMISO_AGRO_CONSULTAR_REPORTES_VENTAS: "/agro/reportes-ventas",
   PERMISO_AGRO_CONSULTAR_CUBO_COMERCIAL: "/agro/cubo-comercial",
   PERMISO_AGRO_CONSULTAR_CRUCE_COMERCIAL: "/agro/cruce",
@@ -302,6 +304,7 @@ export function App() {
             />
             <Route path={esCarnesFrias ? "frias" : "agro"}>
               <Route index element={<AccesoModulo permiso="PERMISO_AGRO_CONSULTAR_RESUMEN"><ResumenAgro /></AccesoModulo>} />
+              <Route path="inteligencia-gerencial" element={<AccesoModulo permiso="PERMISO_AGRO_CONSULTAR_INTELIGENCIA_GERENCIAL"><InteligenciaGerencialAgro /></AccesoModulo>} />
               <Route path="cruce" element={<AccesoModulo permiso="PERMISO_AGRO_CONSULTAR_CRUCE_COMERCIAL"><CruceAgro /></AccesoModulo>} />
               <Route path="cubo-comercial" element={<AccesoModulo permiso="PERMISO_AGRO_CONSULTAR_CUBO_COMERCIAL"><CuboComercialAgro /></AccesoModulo>} />
               <Route path="venta-diaria" element={<AccesoModulo permiso="PERMISO_AGRO_CONSULTAR_VENTA_DIARIA"><VentaDiariaAgro /></AccesoModulo>} />

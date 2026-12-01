@@ -40,6 +40,7 @@ const PERMISOS = [
 
 const PERMISOS_AGRO = [
   ["PERMISO_AGRO_CONSULTAR_RESUMEN", "Consulta: resumen de ventas"],
+  ["PERMISO_AGRO_CONSULTAR_INTELIGENCIA_GERENCIAL", "Consulta: inteligencia gerencial"],
   ["PERMISO_AGRO_CONSULTAR_REPORTES_VENTAS", "Consulta: reportes de ventas"],
   ["PERMISO_AGRO_CONSULTAR_CUBO_COMERCIAL", "Consulta: cubo comercial"],
   ["PERMISO_AGRO_CONSULTAR_CRUCE_COMERCIAL", "Consulta: cruce comercial"],

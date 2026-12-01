@@ -44,6 +44,7 @@ import type {
   RespuestaCuboAgro,
   RespuestaDetalleVentaComercialAgro,
   RespuestaInteligencia,
+  RespuestaInteligenciaGerencial,
   RespuestaResumenAgro,
   RespuestaSerieMensualAgro,
   RespuestaCostosAgro,
@@ -169,6 +170,34 @@ export function useInteligenciaAgro(periodo: string): UseQueryResult<RespuestaIn
     queryFn: () =>
       peticion<RespuestaInteligencia>("/agro/inteligencia", {
         parametros: { periodo },
+      }),
+    staleTime: 5 * 60_000,
+  });
+}
+
+/**
+ * Las seis preguntas de la gerencia sobre el corte, en una respuesta.
+ *
+ * Va siempre en pesos y por período: el servidor ignora `medida` y `desde`,
+ * así que no se envían, y la clave de caché no los incluye para que cambiar
+ * de kilos a pesos en otra pantalla no invalide este análisis.
+ */
+export function useInteligenciaGerencialAgro(
+  filtros: FiltrosAgro,
+): UseQueryResult<RespuestaInteligenciaGerencial> {
+  const parametros = {
+    periodo: filtros.periodo,
+    hasta: filtros.hasta,
+    centro: filtros.centro,
+    tipo_item: filtros.tipo_item,
+    especie: filtros.especie,
+    tipo_comercial: filtros.tipo_comercial,
+  };
+  return useQuery({
+    queryKey: ["agro", "inteligencia-gerencial", parametros],
+    queryFn: () =>
+      peticion<RespuestaInteligenciaGerencial>("/agro/inteligencia-gerencial", {
+        parametros,
       }),
     staleTime: 5 * 60_000,
   });

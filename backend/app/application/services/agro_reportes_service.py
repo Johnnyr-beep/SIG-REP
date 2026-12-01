@@ -686,6 +686,12 @@ class AgroReportesService:
         ctx = self._contexto(filtros)
         dimension = por.dimension_presupuesto
         plan = self._plan(ctx, dimension) if dimension is not None else None
+        claves_filtro = self._claves_del_filtro(ctx, dimension)
+        if claves_filtro is not None and not claves_filtro:
+            # Hay un filtro de catálogo sobre otra dimensión: la meta de estas
+            # filas no se puede proyectar sobre la venta que se enseña. Sin
+            # vara, nunca en rojo (ver `_claves_del_filtro`).
+            plan = None
 
         columna = COLUMNA_DIMENSION[por.tipo]
         agregados = self._agregar(ctx, [columna])
@@ -792,7 +798,7 @@ class AgroReportesService:
                 plan,
                 dimension,
                 ctx.medida,
-                self._claves_del_filtro(ctx, dimension),
+                claves_filtro,
             ),
             dias_habiles=habiles_cia,
             dias_trabajados=trabajados_cia,
@@ -1709,6 +1715,35 @@ class AgroReportesService:
             for fila in self._sesion.execute(consulta)
         }
 
+    def agregar_rango(
+        self,
+        filtros: FiltrosAgro,
+        desde: date,
+        hasta: date,
+        columnas: Sequence[InstrumentedAttribute[object]],
+    ) -> dict[tuple[object, ...], TotalesAgro]:
+        """`GROUP BY` sobre un rango de fechas **cualquiera**, con los filtros de pantalla.
+
+        Es la puerta que usa la inteligencia gerencial para mirar meses
+        anteriores —el mismo corte del mes pasado, el perfil por día de la
+        semana del trimestre, la frecuencia habitual de un servicio— sin
+        reescribir el `WHERE`: pasa por `_filtros_base`, así que excluye el
+        impuesto y respeta centro, tipo de ítem, especie y tipo comercial
+        exactamente igual que cualquier reporte. Las columnas pueden ser una
+        dimensión o la propia `fecha`; las claves del resultado salen tal como
+        las entrega la base.
+        """
+        ctx = self._contexto(filtros)
+        criterios = self._filtros_base(ctx, desde=desde, hasta=hasta, por_periodo=False)
+        consulta: Select[tuple[object, ...]] = (
+            select(*columnas, *COLUMNAS_TOTALES).where(*criterios).group_by(*columnas)
+        )
+        anchura = len(columnas)
+        return {
+            tuple(fila[:anchura]): _totales_de(fila[anchura:])
+            for fila in self._sesion.execute(consulta)
+        }
+
     def _agregar_cubo(
         self, ctx: _Contexto, columnas: Sequence[InstrumentedAttribute[int]]
     ) -> dict[tuple[int, ...], TotalesCuboAgro]:
@@ -1910,16 +1945,35 @@ class AgroReportesService:
     def _claves_del_filtro(
         self, ctx: _Contexto, dimension: DimensionPresupuesto | None
     ) -> set[str] | None:
-        """A qué miembros del plan limita el filtro de centro. `None` = a ninguno.
+        """A qué miembros del plan limitan los filtros activos.
 
-        Solo la dimensión `centro_operacion` se puede recortar, porque es la
-        única cuyos miembros **son** los centros que el filtro nombra. La meta de
-        un vendedor no está repartida por centro, así que un filtro de centro no
-        se puede proyectar sobre ella; ver la nota al respecto en `resumen`.
+        Tres respuestas posibles, y las tres significan cosas distintas:
+
+        - `None`: ningún filtro recorta esta dimensión; vale el plan entero.
+        - Un conjunto con claves: el filtro nombra miembros **de esta misma
+          dimensión** —centros con el plan de centro, especies con el de
+          especie— y la meta es la suma de esos miembros.
+        - El conjunto **vacío**: hay un filtro de catálogo sobre **otra**
+          dimensión —se mira la venta de RES con el plan de centro— y la meta
+          no se puede proyectar sobre lo que se está enseñando. `_meta_total`
+          lo traduce a `None`: no hay vara, en vez de comparar la venta de una
+          especie contra la meta de la compañía entera.
+
+        El filtro de centro sobre una dimensión que no es el centro conserva el
+        comportamiento vigente (la meta entera); ver la nota PENDIENTE en
+        `resumen`.
         """
-        if ctx.centros_pedidos is None or dimension is not DimensionPresupuesto.CENTRO_OPERACION:
+        if dimension is None:
             return None
-        return {centro.clave for centro in self._centros_visibles(ctx)}
+        tipo_plan = TipoDimension(dimension.value)
+        claves: set[str] | None = None
+        for tipo, ids in ctx.miembros_pedidos.items():
+            if tipo is not tipo_plan:
+                return set()
+            claves = {ctx.catalogo[i].clave for i in ids if i in ctx.catalogo}
+        if ctx.centros_pedidos is not None and dimension is DimensionPresupuesto.CENTRO_OPERACION:
+            claves = {centro.clave for centro in self._centros_visibles(ctx)}
+        return claves
 
     # ── Días hábiles y trabajados ─────────────────────────────────────────────
 

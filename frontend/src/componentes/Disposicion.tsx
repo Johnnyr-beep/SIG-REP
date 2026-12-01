@@ -103,6 +103,7 @@ const MENU_AGRO: GrupoNav[] = [
     titulo: "Tableros gerenciales",
     items: [
       { ruta: "/agro", etiqueta: "Dashboard", icono: "◱", permiso: "PERMISO_AGRO_CONSULTAR_RESUMEN" },
+      { ruta: "/agro/inteligencia-gerencial", etiqueta: "Inteligencia gerencial", icono: "◈", permiso: "PERMISO_AGRO_CONSULTAR_INTELIGENCIA_GERENCIAL" },
       { ruta: "/agro/reportes-ventas", etiqueta: "Reportes de ventas", icono: "▤", permiso: "PERMISO_AGRO_CONSULTAR_REPORTES_VENTAS" },
       { ruta: "/agro/costos-margen", etiqueta: "Costos y margen", icono: "◒", permiso: "PERMISO_AGRO_CONSULTAR_REPORTES_VENTAS" },
       { ruta: "/agro/cubo-comercial", etiqueta: "Cubo comercial", icono: "▥", permiso: "PERMISO_AGRO_CONSULTAR_CUBO_COMERCIAL" },
@@ -245,6 +246,7 @@ function menuDe(marca: ClaveMarca): GrupoNav[] {
 
 const TITULOS: Record<string, string> = {
   "/agro": "Dashboard Gerencial",
+  "/agro/inteligencia-gerencial": "Inteligencia gerencial",
   "/agro/reportes-ventas": "Reportes de ventas",
   "/agro/costos-margen": "Costos y margen",
   "/agro/cubo-comercial": "Cubo comercial",
