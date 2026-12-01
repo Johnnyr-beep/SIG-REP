@@ -312,6 +312,8 @@ class FilaCostoAgro(EsquemaBase):
     kilos: DecimalStr
     venta_por_kilo: DecimalStr | None
     costo: DecimalStr | None
+    #: `costo ÷ kilos`; `null` sin costo completo o sin kilos.
+    costo_por_kilo: DecimalStr | None = None
     costo_porcentaje: DecimalStr | None
     impuesto: DecimalStr
     margen_valor: DecimalStr | None

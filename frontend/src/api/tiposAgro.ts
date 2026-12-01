@@ -269,6 +269,8 @@ export interface FilaCostoAgro {
   kilos: string;
   venta_por_kilo: string | null;
   costo: string | null;
+  /** `costo ÷ kilos`; `null` sin costo completo o sin kilos. */
+  costo_por_kilo: string | null;
   costo_porcentaje: string | null;
   impuesto: string;
   margen_valor: string | null;

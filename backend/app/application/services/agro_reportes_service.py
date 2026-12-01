@@ -506,6 +506,14 @@ class AgroReportesService:
                 if venta_por_kilo_valor is not None
                 else None
             )
+            costo_por_kilo_valor = (
+                dividir(totales.costo, totales.kilos) if totales.costo_completo else None
+            )
+            costo_por_kilo = (
+                redondear_no_nulo(costo_por_kilo_valor, 2)
+                if costo_por_kilo_valor is not None
+                else None
+            )
             inventario = (
                 complemento_inventario(item_id, totales) if item_id is not None else _Inventario()
             )
@@ -516,6 +524,7 @@ class AgroReportesService:
                 kilos=redondear_no_nulo(totales.kilos, 3) or CERO,
                 venta_por_kilo=venta_por_kilo,
                 costo=costo,
+                costo_por_kilo=costo_por_kilo,
                 costo_porcentaje=costo_pct,
                 impuesto=redondear_no_nulo(impuesto_fila, 2) or CERO,
                 margen_valor=margen,

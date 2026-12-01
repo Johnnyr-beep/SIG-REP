@@ -14,7 +14,8 @@ function normalizar(texto: string): string {
 type Disponibilidad = "todos" | "con-costo" | "sin-costo" | "con-alerta";
 
 /**
- * Columnas de la tabla. Las tres de inventario solo aparecen en las filas de
+ * Columnas de la tabla, en el orden que pidió el negocio: cantidad, unitarios,
+ * totales y porcentajes. Las tres de inventario solo aparecen en las filas de
  * producto y cuando hay una foto de costos: fuera de ahí no hay dato que
  * mostrar y una columna de guiones solo estorba.
  */
@@ -22,14 +23,15 @@ function Encabezados({ producto, inventario }: { producto: boolean; inventario: 
   return (
     <tr>
       <th scope="col">{producto ? "Producto" : "Descripción"}</th>
-      <th scope="col" className="numero">Venta</th>
       <th scope="col" className="numero">Kilos</th>
-      <th scope="col" className="numero">Venta kilo</th>
+      <th scope="col" className="numero" title="Costo de facturación ÷ kilos">Costo kilo</th>
+      <th scope="col" className="numero" title="Venta ÷ kilos">Venta kilo</th>
       <th scope="col" className="numero" title="Costo asignado por SIESA al facturar (TotalCosto de la t470)">
-        Costo
+        Costo total
       </th>
-      <th scope="col" className="numero">Costo %</th>
-      <th scope="col" className="numero">Margen</th>
+      <th scope="col" className="numero">Venta total</th>
+      <th scope="col" className="numero" title="Venta − Costo">Margen</th>
+      <th scope="col" className="numero" title="Costo ÷ Venta">Costo %</th>
       <th scope="col" className="numero" title="(Venta − Costo) ÷ Venta">Margen %</th>
       {inventario ? (
         <>
@@ -59,12 +61,13 @@ function Encabezados({ producto, inventario }: { producto: boolean; inventario: 
 function Celdas({ fila, inventario }: { fila: FilaCostoAgro; inventario: boolean }) {
   return (
     <>
-      <td className="numero">{dinero(fila.venta)}</td>
       <td className="numero">{fila.kilos}</td>
+      <td className="numero">{fila.costo_por_kilo == null ? "—" : dinero(fila.costo_por_kilo)}</td>
       <td className="numero">{fila.venta_por_kilo == null ? "—" : dinero(fila.venta_por_kilo)}</td>
       <td className="numero">{fila.costo == null ? "—" : dinero(fila.costo)}</td>
-      <td className="numero">{fila.costo_porcentaje == null ? "—" : porcentaje(fila.costo_porcentaje)}</td>
+      <td className="numero">{dinero(fila.venta)}</td>
       <td className="numero">{fila.margen_valor == null ? "—" : dinero(fila.margen_valor)}</td>
+      <td className="numero">{fila.costo_porcentaje == null ? "—" : porcentaje(fila.costo_porcentaje)}</td>
       <td className="numero">{fila.margen_porcentaje == null ? "—" : porcentaje(fila.margen_porcentaje)}</td>
       {inventario ? (
         <>
@@ -117,7 +120,7 @@ function TablaCostosAgro({
   const patron = normalizar(busqueda.trim());
   // La fila de detalle abarca las columnas de ESTA tabla: la de categorías
   // nunca lleva las de inventario, que solo van en las filas de producto.
-  const columnas = 8 + (productos && inventario ? 3 : 0);
+  const columnas = 9 + (productos && inventario ? 3 : 0);
 
   const visibles = useMemo(
     () => filas.filter((fila) => {

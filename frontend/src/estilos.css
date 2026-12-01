@@ -1362,21 +1362,21 @@ textarea {
 .tabla--costos-inventario {
   min-width: 100%;
   table-layout: auto;
-  font-size: 0.8rem;
+  font-size: 0.78rem;
 }
 
 .tabla--costos-inventario th,
 .tabla--costos-inventario td {
-  padding-right: var(--espacio-2);
-  padding-left: var(--espacio-2);
+  padding-right: var(--espacio-1);
+  padding-left: var(--espacio-1);
 }
 
 .tabla--costos-inventario thead th,
 :root[data-estilo="gerencial"] .tabla--costos-inventario thead th {
-  padding-right: var(--espacio-2);
-  padding-left: var(--espacio-2);
-  font-size: 0.66rem;
-  letter-spacing: 0.02em;
+  padding-right: var(--espacio-1);
+  padding-left: var(--espacio-1);
+  font-size: 0.64rem;
+  letter-spacing: 0.01em;
 }
 
 /* Con reparto automático, un nombre que puede partirse en cualquier letra se

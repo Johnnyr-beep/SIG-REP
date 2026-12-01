@@ -292,6 +292,8 @@ def test_costos_margen_pone_el_costo_de_inventario_al_lado_del_de_facturacion(
 
     lomo = por_clave["1001"]
     assert lomo.costo == Decimal("283000.00")
+    assert lomo.costo_por_kilo == Decimal("28300.00")  # 283 000 ÷ 10 kg
+    assert lomo.venta_por_kilo == Decimal("54000.00")
     assert lomo.costo_inventario_kilo == Decimal("51258.30")
     assert lomo.costo_inventario == Decimal("512583.00")  # 10 kg × 51 258,30
     assert lomo.precio_lista_kilo == Decimal("58000.00")
