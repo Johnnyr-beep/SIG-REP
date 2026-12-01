@@ -1362,12 +1362,36 @@ textarea {
 .tabla--costos-inventario {
   min-width: 100%;
   table-layout: auto;
+  font-size: 0.8rem;
 }
 
 .tabla--costos-inventario th,
 .tabla--costos-inventario td {
-  padding-right: var(--espacio-3);
-  padding-left: var(--espacio-3);
+  padding-right: var(--espacio-2);
+  padding-left: var(--espacio-2);
+}
+
+.tabla--costos-inventario thead th,
+:root[data-estilo="gerencial"] .tabla--costos-inventario thead th {
+  padding-right: var(--espacio-2);
+  padding-left: var(--espacio-2);
+  font-size: 0.66rem;
+  letter-spacing: 0.02em;
+}
+
+/* Con reparto automático, un nombre que puede partirse en cualquier letra se
+   exprime hasta una columna de un carácter; el nombre parte solo por espacios
+   y conserva un ancho mínimo legible. Las cifras no se parten nunca. */
+.tabla--costos-inventario tbody th,
+.tabla--costos-inventario thead th:first-child {
+  min-width: 130px;
+  overflow-wrap: normal;
+  word-break: normal;
+}
+
+.tabla--costos-inventario td.numero,
+.tabla--costos-inventario th.numero {
+  white-space: nowrap;
 }
 
 .costos-agro__alerta {

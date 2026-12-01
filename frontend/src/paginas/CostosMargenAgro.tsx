@@ -115,7 +115,9 @@ function TablaCostosAgro({
   const [expandida, setExpandida] = useState<string | null>(null);
   const esCategoria = titulo === "Costo por categoría";
   const patron = normalizar(busqueda.trim());
-  const columnas = 8 + (inventario ? 3 : 0);
+  // La fila de detalle abarca las columnas de ESTA tabla: la de categorías
+  // nunca lleva las de inventario, que solo van en las filas de producto.
+  const columnas = 8 + (productos && inventario ? 3 : 0);
 
   const visibles = useMemo(
     () => filas.filter((fila) => {
