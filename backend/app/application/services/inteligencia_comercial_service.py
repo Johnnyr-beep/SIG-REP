@@ -168,7 +168,7 @@ class InteligenciaComercialService:
             select(
                 AgroVentaLinea.cliente_id,
                 AgroVentaLinea.item_id,
-                func.sum(AgroVentaLinea.total_neto),
+                func.sum(AgroVentaLinea.valor_subtotal),
             )
             .where(AgroVentaLinea.periodo_id == periodo_id, ~AgroVentaLinea.es_impuesto)
             .group_by(AgroVentaLinea.cliente_id, AgroVentaLinea.item_id)

@@ -12,6 +12,7 @@ servicios; lo único que comparte es lo que de verdad es común: los períodos, 
 usuarios y las fórmulas de `app/domain/indicadores.py`.
 """
 
+from app.infrastructure.models.agro_costos import AgroCostoInventario, AgroItemSiesa
 from app.infrastructure.models.agro_dimensiones import AgroDimension
 from app.infrastructure.models.agro_ingesta import AgroCorridaIngesta, AgroRechazoIngesta
 from app.infrastructure.models.agro_presupuesto import (
@@ -57,7 +58,9 @@ from app.infrastructure.models.venta import Cliente, VentaLinea
 __all__ = [
     "AgroCalendario",
     "AgroCorridaIngesta",
+    "AgroCostoInventario",
     "AgroDimension",
+    "AgroItemSiesa",
     "AgroPptoMensualCanalMapeo",
     "AgroPptoMensualDetalle",
     "AgroPptoMensualEjecutivo",

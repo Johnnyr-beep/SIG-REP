@@ -37,6 +37,7 @@ from fastapi import (
 from app.api.v1 import AnalistaDep, GerenteDep
 from app.application.services import agro_exportacion_service
 from app.application.services.agro_calendario_service import AgroCalendarioService
+from app.application.services.agro_costos_service import AgroCostosService
 from app.application.services.agro_ingesta_service import AgroIngestaService
 from app.application.services.agro_presupuesto_mensual_service import (
     AgroPresupuestoMensualService,
@@ -70,7 +71,8 @@ from app.core.deps import (
     validar_filtros_agro,
 )
 from app.core.errors import ErrorValidacion
-from app.domain.enums import Medida
+from app.core.logging import obtener_logger
+from app.domain.enums import EstadoCorrida, Medida
 from app.infrastructure.models.agro_vocabulario import (
     DimensionPresupuesto,
     EjeCruce,
@@ -88,6 +90,7 @@ from app.schemas.agro import (
     CuadrePresupuestoSalida,
     DetalleMensualEntrada,
     DetalleMensualSalida,
+    EstadoCostosAgroSalida,
     HistorialAgroSalida,
     MapeoMensualEntrada,
     MapeoMensualSalida,
@@ -106,6 +109,7 @@ from app.schemas.agro import (
     RespuestaSerieMensualAgro,
     RespuestaVentaDiariaAgro,
     RespuestaVentasComercialesAgro,
+    ResultadoCapturaCostosSalida,
     ResultadoCargaAgro,
     ResultadoImportacionComercial,
     ResumenEjecutivoPresupuestoSalida,
@@ -116,6 +120,8 @@ from app.schemas.agro import (
 from app.schemas.inteligencia import RespuestaInteligencia
 
 TIPO_XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+
+logger = obtener_logger(__name__)
 
 router = APIRouter(prefix="/agro", tags=["Agropecuaria"])
 
@@ -750,10 +756,24 @@ def _ejecutar_ingesta_agro(
     usuario_id: int,
     unidad: UnidadDatos,
 ) -> None:
-    """Ejecuta la corrida fuera del request para no exponerse al timeout HTTP."""
+    """Ejecuta la corrida fuera del request para no exponerse al timeout HTTP.
+
+    Al terminar, y solo si la venta quedó cargada, toma la foto de costos de
+    inventario del último día cargado. Un fallo ahí **no** afecta la corrida:
+    la venta vale igual sin la columna complementaria, y el motivo queda en la
+    bitácora y en el registro.
+    """
     with sesion_ambito(unidad) as sesion:
         usuario = sesion.get(Usuario, usuario_id)
-        AgroIngestaService(sesion).ejecutar(desde, hasta, usuario=usuario)
+        corrida = AgroIngestaService(sesion).ejecutar(desde, hasta, usuario=usuario)
+        if corrida.estado == EstadoCorrida.FALLIDA.value:
+            return
+        sesion.commit()
+        try:
+            AgroCostosService(sesion).capturar(min(hasta, date.today()), desde, hasta)
+        except Exception:
+            sesion.rollback()
+            logger.exception("agro_costos_captura_fallida", desde=str(desde), hasta=str(hasta))
 
 
 @router.post("/ingesta/ejecutar", status_code=202, summary="Cargar desde SIESA")
@@ -795,6 +815,46 @@ def corridas(
 def rechazos(usuario: GerenteDep, sesion: SesionDep, corrida_id: int) -> list[RechazoAgroSalida]:
     """Rol restringido: los rechazos llevan valores crudos de filas reales."""
     return AgroIngestaService(sesion).rechazos(corrida_id)
+
+
+# ── Costos de inventario ──────────────────────────────────────────────────────
+
+
+@router.get(
+    "/costos-inventario/estado",
+    response_model=EstadoCostosAgroSalida,
+    summary="Última foto de costos de inventario",
+)
+def estado_costos_inventario(
+    _: Annotated[Usuario, Depends(exigir_permiso_consulta_agro(PERMISO_AGRO_CONSULTAR_INGESTA))],
+    sesion: SesionDep,
+) -> EstadoCostosAgroSalida:
+    return AgroCostosService(sesion).estado()
+
+
+@router.post(
+    "/costos-inventario/capturar",
+    response_model=ResultadoCapturaCostosSalida,
+    summary="Capturar la foto de costos de inventario",
+)
+def capturar_costos_inventario(
+    _: AnalistaDep,
+    sesion: SesionDep,
+    desde: date,
+    hasta: date,
+    fecha: date | None = None,
+) -> ResultadoCapturaCostosSalida:
+    """Pide a SIESA el costo promedio y el precio de lista de cada producto
+    vendido entre `desde` y `hasta`, valorados a `fecha` (por defecto `hasta`,
+    nunca después de hoy). Unos cientos de productos tardan menos de un minuto;
+    la petición espera a que termine para devolver el conteo.
+    """
+    if desde > hasta:
+        raise ErrorValidacion("«desde» no puede ser posterior a «hasta».")
+    objetivo = min(fecha or hasta, date.today())
+    resultado = AgroCostosService(sesion).capturar(objetivo, desde, hasta)
+    sesion.commit()
+    return resultado
 
 
 # ── Presupuesto mensual configurable ──────────────────────────────────────────

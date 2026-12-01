@@ -139,18 +139,18 @@ class AgroVentaLinea(Base):
     #: `ValorBruto`, `Descuentos` y `ValorSubtotal` se guardan enteros para
     #: poder conciliar la cadena `bruto − descuentos = subtotal` con el origen,
     #: y para el análisis de descuento que el negocio va a pedir el día que vea
-    #: la columna. **Ninguno de los tres es la venta del reporte**: ver
-    #: `total_neto`.
+    #: la columna.
     valor_bruto: Mapped[Decimal] = mapped_column(Dinero, nullable=False)
     descuentos: Mapped[Decimal] = mapped_column(Dinero, nullable=False)
+    #: **La venta.** El negocio la definió sin impuesto (§11): es la medida que
+    #: se compara contra el presupuesto y con la que se calculan cumplimiento,
+    #: proyección y margen. `COLUMNA_VENTA` en `agro_reportes_service.py` es el
+    #: único sitio que lo decide.
     valor_subtotal: Mapped[Decimal] = mapped_column(Dinero, nullable=False)
-    #: **La venta.** Es la medida que se compara contra el presupuesto y con la
-    #: que se calculan el cumplimiento, la proyección y el margen.
-    #: SUPUESTO MARCADO (`docs/ESPECIFICACION.md` §11): el negocio no precisó
-    #: cuál de los cuatro importes es «la venta» y se eligió el **neto**, que es
-    #: lo que la compañía factura y lo que hace que `UtilidadBruta` cuadre como
-    #: `TotalNeto − TotalCosto`. Cambiarlo es cambiar `COLUMNA_VENTA` en
-    #: `agro_reportes_service.py`; los otros tres importes ya están persistidos.
+    #: `TotalNeto` tal como lo envía SIESA. Fue la venta hasta que el negocio
+    #: pidió la venta sin impuesto: en algunas líneas trae importes adicionales
+    #: al subtotal. Se conserva para conciliar y porque `UtilidadBruta` cuadra
+    #: como `TotalNeto − TotalCosto`.
     total_neto: Mapped[Decimal] = mapped_column(Dinero, nullable=False)
 
     #: `TotalCosto`. **Anulable**: `NULL` es «la fuente no lo entregó» y `0` es

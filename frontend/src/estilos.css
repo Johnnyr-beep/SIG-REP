@@ -1345,6 +1345,52 @@ textarea {
   width: 32%;
 }
 
+/* ── Costos y margen · Agropecuaria: costo de inventario ─────────────────────
+   Las tres columnas extra de las filas de producto (costo inventario, precio
+   de lista, diferencia). Una diferencia por encima del umbral lleva una marca
+   redonda delante del porcentaje; es la señal de «revisar en SIESA». */
+.costos-agro__foto {
+  margin: 0;
+  padding: 0 var(--espacio-2);
+  font-size: 0.8rem;
+  line-height: 1.4;
+}
+
+/* Con las tres columnas de inventario la tabla reparte el ancho por contenido:
+   con anchos fijos iguales los encabezados se recortaban y con un mínimo
+   mayor la columna de diferencia quedaba fuera de la vista. */
+.tabla--costos-inventario {
+  min-width: 100%;
+  table-layout: auto;
+}
+
+.tabla--costos-inventario th,
+.tabla--costos-inventario td {
+  padding-right: var(--espacio-3);
+  padding-left: var(--espacio-3);
+}
+
+.costos-agro__alerta {
+  color: var(--peligro);
+  font-weight: 700;
+}
+
+.costos-agro__marca {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.1rem;
+  height: 1.1rem;
+  margin-right: 0.35rem;
+  color: #fff;
+  font-size: 0.7rem;
+  font-weight: 800;
+  line-height: 1;
+  background: var(--peligro);
+  border-radius: 50%;
+  vertical-align: -0.15em;
+}
+
 .tabla th {
   padding: var(--espacio-3) var(--espacio-4);
   color: var(--texto-tenue);

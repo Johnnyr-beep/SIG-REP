@@ -31,6 +31,7 @@ import type {
   EntradaPresupuestoAgro,
   EntradaPresupuestoEjecutivo,
   EntradaServicioMensual,
+  EstadoCostosAgro,
   ResumenEjecutivoPresupuesto,
   HistorialAgro,
   MapeoMensual,
@@ -49,6 +50,7 @@ import type {
   RespuestaVentaDiariaAgro,
   RespuestaVentasComercialesAgro,
   ResultadoCargaAgro,
+  ResultadoCapturaCostosAgro,
   ResultadoImportacionComercial,
   ServicioMensual,
 } from "./tiposAgro";
@@ -139,6 +141,7 @@ export const clavesAgro = {
   inteligencia: (periodo: string) => ["agro", "inteligencia", periodo] as const,
   corridas: ["agro", "ingesta", "corridas"] as const,
   rechazos: (id: number) => ["agro", "ingesta", "rechazos", id] as const,
+  estadoCostos: ["agro", "costos-inventario", "estado"] as const,
   // Presupuesto mensual configurable: rutas bajo /agro/presupuesto-mensual.
   // Claves aparte de las de /agro/presupuesto porque son módulos distintos:
   // invalidar una no debe tirar la caché de la otra.
@@ -605,6 +608,41 @@ export function useEjecutarIngestaAgro(): UseMutationResult<
       // cargaba 7.037 líneas y la pantalla de días hábiles seguía diciendo «no
       // hay centros registrados todavía».
       void cliente.invalidateQueries({ queryKey: ["agro"] });
+    },
+  });
+}
+
+// ── Costos de inventario ─────────────────────────────────────────────────────
+
+/** Última foto de costos de inventario (fecha, productos con costo, bodegas). */
+export function useEstadoCostosAgro(): UseQueryResult<EstadoCostosAgro> {
+  return useQuery({
+    queryKey: clavesAgro.estadoCostos,
+    queryFn: () => peticion<EstadoCostosAgro>("/agro/costos-inventario/estado"),
+    staleTime: 60_000,
+  });
+}
+
+/**
+ * Captura la foto de costos de lo vendido en el rango. La petición espera a
+ * que SIESA responda por cada producto: unos cientos tardan menos de un minuto.
+ */
+export function useCapturarCostosAgro(): UseMutationResult<
+  ResultadoCapturaCostosAgro,
+  Error,
+  { desde: string; hasta: string }
+> {
+  const cliente = useQueryClient();
+  return useMutation({
+    mutationFn: ({ desde, hasta }) =>
+      peticion<ResultadoCapturaCostosAgro>("/agro/costos-inventario/capturar", {
+        metodo: "POST",
+        parametros: { desde, hasta },
+        timeoutMs: 180_000,
+      }),
+    onSuccess: () => {
+      void cliente.invalidateQueries({ queryKey: clavesAgro.estadoCostos });
+      void cliente.invalidateQueries({ queryKey: ["agro", "costos-margen"] });
     },
   });
 }

@@ -317,7 +317,32 @@ class FilaCostoAgro(EsquemaBase):
     margen_valor: DecimalStr | None
     margen_porcentaje: DecimalStr | None
     cobertura_costo: DecimalStr | None
+    #: Costo promedio de inventario según SIESA (`detalle-item`), por kilo y
+    #: total (`× kilos vendidos`). Solo en el eje de producto; `null` cuando no
+    #: hay foto o ninguna bodega del centro registra costo para el producto.
+    costo_inventario_kilo: DecimalStr | None = None
+    costo_inventario: DecimalStr | None = None
+    #: Precio de la lista configurada, por kilo, sin impuestos.
+    precio_lista_kilo: DecimalStr | None = None
+    #: `(costo inventario − costo facturación) / costo facturación`.
+    diferencia_costo: DecimalStr | None = None
+    #: La diferencia supera `SIGREP_AGRO_COSTOS_UMBRAL_ALERTA`: revisar en SIESA.
+    alerta_costo: bool = False
     productos: list[FilaCostoAgro] = Field(default_factory=list)
+
+
+class FotoCostosAgro(EsquemaBase):
+    """De dónde salen las columnas de costo de inventario de la respuesta."""
+
+    #: Fecha de la foto usada: la última igual o anterior al corte, o la primera
+    #: posterior si el corte es anterior a toda foto.
+    fecha: date
+    capturado_en: datetime | None
+    bodegas: dict[str, str]
+    lista: str
+    productos_con_costo: int
+    productos_sin_costo: int
+    umbral_alerta: DecimalStr
 
 
 class RespuestaCostosAgro(EsquemaBase):
@@ -326,6 +351,37 @@ class RespuestaCostosAgro(EsquemaBase):
     centros: list[FilaCostoAgro]
     categorias: list[FilaCostoAgro]
     productos: list[FilaCostoAgro]
+    #: `null` mientras no se haya capturado ninguna foto de costos.
+    costo_inventario: FotoCostosAgro | None = None
+
+
+class ResultadoCapturaCostosSalida(EsquemaBase):
+    """Lo que dejó una captura de costos de inventario."""
+
+    fecha: date
+    desde: date
+    hasta: date
+    productos: int
+    con_costo: int
+    sin_costo: int
+    sin_codigo: int
+    errores: int
+    duracion_ms: int
+    bodegas: dict[str, str]
+    lista: str
+    #: Hasta diez motivos de error, para no adivinar qué pasó.
+    detalle_errores: list[str] = Field(default_factory=list)
+
+
+class EstadoCostosAgroSalida(EsquemaBase):
+    """Última foto de costos disponible, para la pantalla de ingesta."""
+
+    fecha: date | None
+    capturado_en: datetime | None
+    productos: int
+    con_costo: int
+    bodegas: dict[str, str]
+    lista: str
 
 
 class ConciliacionAgro(EsquemaBase):

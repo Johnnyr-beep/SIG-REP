@@ -17,8 +17,10 @@
 import { useState } from "react";
 
 import {
+  useCapturarCostosAgro,
   useCorridasAgro,
   useEjecutarIngestaAgro,
+  useEstadoCostosAgro,
   useRechazosAgro,
 } from "@/api/consultasAgro";
 import { useSalud } from "@/api/consultas";
@@ -37,6 +39,8 @@ export function IngestaAgro() {
   const { data: salud } = useSalud();
   const { tieneRol } = useAuth();
   const ejecutar = useEjecutarIngestaAgro();
+  const capturarCostos = useCapturarCostosAgro();
+  const { data: estadoCostos } = useEstadoCostosAgro();
 
   const hoy = fechaHoy();
   const [desde, setDesde] = useState(hoy.slice(0, 8) + "01");
@@ -134,6 +138,82 @@ export function IngestaAgro() {
                   ? ` · ${salud.base_datos} · versión ${salud.version}`
                   : ""}
               </span>
+            </dd>
+          </div>
+        </dl>
+      </Tarjeta>
+
+      <Tarjeta
+        titulo="Costos de inventario"
+        descripcion={
+          <>
+            Foto del costo promedio y el precio de lista de cada producto vendido,
+            pedida a SIESA (<code>detalle-item</code>) al terminar cada ingesta.
+            Complementa el costo de facturación en Costos y margen; no lo
+            reemplaza. Capturar de nuevo el mismo día reemplaza esa foto.
+          </>
+        }
+      >
+        <form
+          className="formulario formulario--linea"
+          onSubmit={(evento) => {
+            evento.preventDefault();
+            capturarCostos.mutate({ desde, hasta });
+          }}
+        >
+          <button
+            type="submit"
+            className="boton boton--principal"
+            disabled={capturarCostos.isPending || !puedeCargar}
+            title={!puedeCargar ? "Requiere el rol ADMIN, GERENTE o ANALISTA." : undefined}
+          >
+            {capturarCostos.isPending ? "Consultando SIESA…" : "Capturar costos del rango"}
+          </button>
+          <span className="tenue">
+            Usa el rango del formulario de arriba ({desde} → {hasta}); la foto se
+            valora al último día, nunca después de hoy.
+          </span>
+        </form>
+
+        <AvisoError error={capturarCostos.error} />
+
+        {capturarCostos.data ? (
+          <p className="aviso aviso--info" role="status">
+            Foto del {capturarCostos.data.fecha}: {numero(capturarCostos.data.productos)} productos,{" "}
+            {numero(capturarCostos.data.con_costo)} con costo, {numero(capturarCostos.data.sin_costo)} sin
+            costo en ninguna bodega, {numero(capturarCostos.data.sin_codigo)} sin código en SIESA
+            {capturarCostos.data.errores > 0
+              ? `, ${numero(capturarCostos.data.errores)} con error (${capturarCostos.data.detalle_errores.join(" · ")})`
+              : ""}
+            . {Math.round(capturarCostos.data.duracion_ms / 1000)} s.
+          </p>
+        ) : null}
+
+        <dl className="datos">
+          <div>
+            <dt>Última foto</dt>
+            <dd>
+              {estadoCostos?.fecha ?? "—"}
+              {estadoCostos?.capturado_en ? (
+                <span className="tenue"> · capturada {fechaHora(estadoCostos.capturado_en)}</span>
+              ) : null}
+            </dd>
+          </div>
+          <div>
+            <dt>Productos con costo</dt>
+            <dd>
+              {estadoCostos ? `${numero(estadoCostos.con_costo)} de ${numero(estadoCostos.productos)}` : "—"}
+            </dd>
+          </div>
+          <div>
+            <dt>Bodega preferida por centro</dt>
+            <dd>
+              {estadoCostos
+                ? Object.entries(estadoCostos.bodegas)
+                    .map(([co, bodega]) => `${co} → ${bodega}`)
+                    .join(" · ")
+                : "—"}
+              {estadoCostos ? <span className="tenue"> · lista {estadoCostos.lista}</span> : null}
             </dd>
           </div>
         </dl>

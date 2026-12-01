@@ -669,6 +669,40 @@ explicación.
 Los rechazos exigen `GERENTE` y no es burocracia: llevan valores crudos de filas
 reales de facturación.
 
+### Costos de inventario
+
+```
+GET    /agro/costos-inventario/estado
+       -> {fecha, capturado_en, productos, con_costo, bodegas, lista}
+POST   /agro/costos-inventario/capturar?desde=&hasta=[&fecha=]  (ANALISTA)
+       -> {fecha, desde, hasta, productos, con_costo, sin_costo, sin_codigo,
+           errores, duracion_ms, bodegas, lista, detalle_errores}
+```
+
+Foto del **costo promedio de inventario** y del **precio de lista** de cada
+producto vendido en el rango, pedida a la API de consulta
+(`/carnes-frias/detalle-item`, que responde para la compañía 3). Se toma sola al
+terminar cada ingesta, valorada al último día cargado, y a mano desde aquí. La
+petición manual espera a SIESA: unos cientos de productos tardan menos de un
+minuto.
+
+**Complementa, no reemplaza**, el costo de facturación: `/agro/costos-margen`
+sigue calculando el margen con `TotalCosto` de la t470 y, en las filas de
+producto, añade `costo_inventario_kilo`, `costo_inventario`,
+`precio_lista_kilo`, `diferencia_costo` y `alerta_costo` (la diferencia supera
+`SIGREP_AGRO_COSTOS_UMBRAL_ALERTA`, 15 % por defecto). La respuesta lleva en
+`costo_inventario` la foto usada: la última igual o anterior al corte.
+
+La bodega manda: el costo cambia hasta el doble entre bodegas del mismo centro.
+`SIGREP_AGRO_COSTOS_BODEGAS` (`301:30103,302:30202` por defecto) fija la
+preferida por centro; si esa no registra costo para el producto se toma la
+primera del centro que sí lo haga, y la fila guarda cuál fue. Un costo `<= 0`
+cuenta como «sin costo». Los **servicios** no tienen inventario y no se
+consultan.
+
+**La venta de toda la unidad es `ValorSubtotal`** (bruto − descuentos), sin
+impuesto. `TotalNeto` se conserva en la línea para conciliar.
+
 ### Enumerados
 
 | Parámetro | Valores literales |

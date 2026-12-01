@@ -51,6 +51,7 @@ from sqlalchemy import ColumnElement, Select, func, select
 from sqlalchemy.orm import InstrumentedAttribute, Session
 
 from app.application.services.agro_calendario_service import AgroCalendarioService, DiasCentro
+from app.application.services.agro_costos_service import AgroCostosService
 from app.application.services.agro_ingesta_service import totales_impuesto
 from app.application.services.agro_presupuesto_service import (
     AgroPresupuestoService,
@@ -101,6 +102,7 @@ from app.schemas.agro import (
     FilaSerieAgro,
     FilaVentaComercialAgro,
     FilaVentaDiariaAgro,
+    FotoCostosAgro,
     IndicadoresAgro,
     MesSerieAgro,
     ParametrosCalculoAgro,
@@ -118,6 +120,18 @@ from app.schemas.agro import (
 )
 
 CERO = Decimal("0")
+
+
+@dataclass(frozen=True, slots=True)
+class _Inventario:
+    """Columnas complementarias de costo de inventario de una fila de producto."""
+
+    costo_kilo: Decimal | None = None
+    costo: Decimal | None = None
+    precio_kilo: Decimal | None = None
+    diferencia: Decimal | None = None
+    alerta: bool = False
+
 
 DIRECTORES_COMERCIALES = ("CCT", "MAY", "MON", "OFI", "TAT")
 PROYECTOS_COMERCIALES = ("NAM_NAM", "AGROINDUSTRIAL", "OTROS")
@@ -159,11 +173,12 @@ COLUMNA_DIMENSION: dict[TipoDimension, InstrumentedAttribute[int]] = {
     TipoDimension.ITEM: AgroVentaLinea.item_id,
 }
 
-#: **La venta.** Ver el supuesto marcado en `agro_venta.py`: el negocio no
-#: precisó cuál de los cuatro importes de la fuente es «la venta» y se eligió el
-#: neto. Cambiarlo es cambiar **esta línea**, y los otros tres importes ya están
-#: persistidos por si el negocio decide otra cosa.
-COLUMNA_VENTA = AgroVentaLinea.total_neto
+#: **La venta.** El negocio la definió **sin impuesto**: `ValorSubtotal`
+#: (bruto − descuentos). `TotalNeto` arrastra en algunas líneas importes que
+#: no son venta —en nov-2026, +$60,6 M sobre 896 líneas, casi todo en
+#: servicios— y por eso dejó de ser la medida. Cambiarla es cambiar **esta
+#: línea**; los otros tres importes siguen persistidos (ver `agro_venta.py`).
+COLUMNA_VENTA = AgroVentaLinea.valor_subtotal
 
 #: Las siete columnas con las que se arma un `TotalesAgro` desde un `GROUP BY`.
 #:
@@ -399,8 +414,75 @@ class AgroReportesService:
             ctx.fecha_corte,
         )
 
+        # Foto de costos de inventario que manda para este corte, y kilos por
+        # (centro, producto) para ponderar el costo de cada centro.
+        costos_srv = AgroCostosService(self._sesion, settings=self._settings)
+        fecha_foto = costos_srv.fecha_foto(ctx.fecha_corte)
+        foto = costos_srv.costos_de_foto(fecha_foto) if fecha_foto is not None else {}
+        inventario_por_item = AgroCostosService.agrupar_por_item(foto)
+        kilos_centro_item: dict[int, dict[int, Decimal]] = defaultdict(dict)
+        if foto:
+            for (centro_id, item_id), totales_ci in self._agregar(
+                ctx,
+                [
+                    COLUMNA_DIMENSION[TipoDimension.CENTRO_OPERACION],
+                    COLUMNA_DIMENSION[TipoDimension.ITEM],
+                ],
+            ).items():
+                kilos_centro_item[item_id][centro_id] = totales_ci.kilos
+        umbral = Decimal(str(self._settings.agro_costos_umbral_alerta))
+        productos_con_costo: set[int] = set()
+        productos_sin_costo: set[int] = set()
+
+        def complemento_inventario(item_id: int, totales: TotalesAgro) -> _Inventario:
+            """Costo de inventario y precio de lista del producto, ponderados por
+            los kilos vendidos en cada centro; vacío si no hay foto o costo."""
+            por_centro = inventario_por_item.get(item_id)
+            if not por_centro:
+                return _Inventario()
+            kilos_por_centro = kilos_centro_item.get(item_id, {})
+            costo_total = CERO
+            precio_total = CERO
+            kilos_costo = CERO
+            kilos_precio = CERO
+            for centro_id, registro in por_centro.items():
+                kilos = kilos_por_centro.get(centro_id, CERO)
+                if kilos <= 0:
+                    continue
+                if registro.tiene_costo:
+                    costo_total += kilos * registro.costo_promedio
+                    kilos_costo += kilos
+                if registro.precio_lista is not None and registro.precio_lista > 0:
+                    precio_total += kilos * registro.precio_lista
+                    kilos_precio += kilos
+            costo_kilo = dividir(costo_total, kilos_costo)
+            precio_kilo = dividir(precio_total, kilos_precio)
+            if costo_kilo is None:
+                productos_sin_costo.add(item_id)
+            else:
+                productos_con_costo.add(item_id)
+            costo_inventario = costo_kilo * totales.kilos if costo_kilo is not None else None
+            diferencia = (
+                dividir(costo_inventario - totales.costo, totales.costo)
+                if costo_inventario is not None and totales.costo_completo and totales.costo > 0
+                else None
+            )
+            return _Inventario(
+                costo_kilo=redondear_no_nulo(costo_kilo, 2) if costo_kilo is not None else None,
+                costo=(
+                    redondear_no_nulo(costo_inventario, 2) if costo_inventario is not None else None
+                ),
+                precio_kilo=redondear_no_nulo(precio_kilo, 2) if precio_kilo is not None else None,
+                diferencia=redondear_porcentaje(diferencia) if diferencia is not None else None,
+                alerta=diferencia is not None and abs(diferencia) > umbral,
+            )
+
         def fila(
-            clave: str, nombre: str, totales: TotalesAgro, impuesto_fila: Decimal = CERO
+            clave: str,
+            nombre: str,
+            totales: TotalesAgro,
+            impuesto_fila: Decimal = CERO,
+            item_id: int | None = None,
         ) -> FilaCostoAgro:
             costo = redondear_no_nulo(totales.costo, 2) if totales.costo_completo else None
             margen = (
@@ -424,6 +506,9 @@ class AgroReportesService:
                 if venta_por_kilo_valor is not None
                 else None
             )
+            inventario = (
+                complemento_inventario(item_id, totales) if item_id is not None else _Inventario()
+            )
             return FilaCostoAgro(
                 clave=clave,
                 nombre=nombre,
@@ -440,6 +525,11 @@ class AgroReportesService:
                     if totales.costo_completo and totales.lineas
                     else None
                 ),
+                costo_inventario_kilo=inventario.costo_kilo,
+                costo_inventario=inventario.costo,
+                precio_lista_kilo=inventario.precio_kilo,
+                diferencia_costo=inventario.diferencia,
+                alerta_costo=inventario.alerta,
             )
 
         consolidado = TotalesAgro()
@@ -468,6 +558,7 @@ class AgroReportesService:
                         miembro.clave if miembro else str(miembro_id),
                         miembro.nombre if miembro else str(miembro_id),
                         totales,
+                        item_id=miembro_id if tipo is TipoDimension.ITEM else None,
                     )
                 )
             return resultado
@@ -481,6 +572,7 @@ class AgroReportesService:
                     producto.clave if producto else str(item_id),
                     producto.nombre if producto else str(item_id),
                     totales,
+                    item_id=item_id,
                 )
             )
         categoria_por_clave = {
@@ -496,12 +588,28 @@ class AgroReportesService:
                 else []
             )
 
+        productos = por_eje(agregados_producto, TipoDimension.ITEM)
+        foto_salida = (
+            FotoCostosAgro(
+                fecha=fecha_foto,
+                capturado_en=max((r.capturado_en for r in foto.values()), default=None),
+                bodegas=self._settings.agro_bodegas_por_centro,
+                lista=self._settings.agro_costos_lista,
+                productos_con_costo=len(productos_con_costo),
+                productos_sin_costo=len(productos_sin_costo),
+                umbral_alerta=umbral,
+            )
+            if fecha_foto is not None
+            else None
+        )
+
         return RespuestaCostosAgro(
             fecha_corte=ctx.fecha_corte,
             consolidado=fila("CONSOLIDADO", "Consolidado", consolidado, impuesto),
             centros=por_eje(agregados_centro, TipoDimension.CENTRO_OPERACION),
             categorias=categorias,
-            productos=por_eje(agregados_producto, TipoDimension.ITEM),
+            productos=productos,
+            costo_inventario=foto_salida,
         )
 
     def resumen(self, filtros: FiltrosAgro, por: EjeResumen) -> RespuestaResumenAgro:

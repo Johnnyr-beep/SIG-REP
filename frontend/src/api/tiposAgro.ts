@@ -274,7 +274,28 @@ export interface FilaCostoAgro {
   margen_valor: string | null;
   margen_porcentaje: string | null;
   cobertura_costo: string | null;
+  /** Costo promedio de inventario según SIESA, $/kg; solo en filas de producto. */
+  costo_inventario_kilo: string | null;
+  /** `costo_inventario_kilo × kilos`, comparable con `costo`. */
+  costo_inventario: string | null;
+  /** Precio de la lista configurada, $/kg, sin impuestos. */
+  precio_lista_kilo: string | null;
+  /** `(costo inventario − costo facturación) / costo facturación`, fracción. */
+  diferencia_costo: string | null;
+  /** La diferencia supera el umbral configurado: revisar el costo en SIESA. */
+  alerta_costo: boolean;
   productos: FilaCostoAgro[];
+}
+
+/** De dónde salen las columnas de costo de inventario. */
+export interface FotoCostosAgro {
+  fecha: string;
+  capturado_en: string | null;
+  bodegas: Record<string, string>;
+  lista: string;
+  productos_con_costo: number;
+  productos_sin_costo: number;
+  umbral_alerta: string;
 }
 
 export interface RespuestaCostosAgro {
@@ -283,6 +304,32 @@ export interface RespuestaCostosAgro {
   centros: FilaCostoAgro[];
   categorias: FilaCostoAgro[];
   productos: FilaCostoAgro[];
+  /** `null` mientras no se haya capturado ninguna foto de costos. */
+  costo_inventario: FotoCostosAgro | null;
+}
+
+export interface ResultadoCapturaCostosAgro {
+  fecha: string;
+  desde: string;
+  hasta: string;
+  productos: number;
+  con_costo: number;
+  sin_costo: number;
+  sin_codigo: number;
+  errores: number;
+  duracion_ms: number;
+  bodegas: Record<string, string>;
+  lista: string;
+  detalle_errores: string[];
+}
+
+export interface EstadoCostosAgro {
+  fecha: string | null;
+  capturado_en: string | null;
+  productos: number;
+  con_costo: number;
+  bodegas: Record<string, string>;
+  lista: string;
 }
 
 export interface ConciliacionAgro {

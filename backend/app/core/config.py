@@ -390,6 +390,34 @@ class Settings(BaseSettings):
     #: la pantalla no las pinta enteras.
     max_filas_reporte_agro: int = Field(default=500, ge=10, le=5000)
 
+    #: Bodega preferida por centro de operación para pedir el costo promedio de
+    #: inventario a `/carnes-frias/detalle-item`, como `CO:bodega,CO:bodega`.
+    #: El costo cambia de bodega a bodega —LOMO FINO: $35 000 en canales,
+    #: $51 258 en proceso, $70 517 en planta TAT— y la venta no dice de cuál
+    #: salió, así que la regla es del negocio y vive aquí. Si la preferida no
+    #: tiene costo para el producto, se toma la primera del centro que sí lo
+    #: tenga. Medido en nov-2026: 30103 cubre el 95 % de la venta de Planta.
+    agro_costos_bodegas: str = Field(default="301:30103,302:30202")
+    #: Lista de precios con la que se pide `precio_venta`.
+    agro_costos_lista: str = Field(default="001", min_length=1, max_length=10)
+    #: Llamadas simultáneas a la API al capturar la foto (una por producto y
+    #: bodega). Ocho resuelven ~340 productos en menos de un minuto.
+    agro_costos_hilos: int = Field(default=8, ge=1, le=32)
+    #: Diferencia relativa entre el costo de facturación y el de inventario a
+    #: partir de la cual la fila se marca para revisión.
+    agro_costos_umbral_alerta: float = Field(default=0.15, ge=0, le=5)
+
+    @property
+    def agro_bodegas_por_centro(self) -> dict[str, str]:
+        """`{'301': '30103', '302': '30202'}` a partir de `agro_costos_bodegas`."""
+        pares: dict[str, str] = {}
+        for trozo in self.agro_costos_bodegas.split(","):
+            if ":" in trozo:
+                co, bodega = trozo.split(":", 1)
+                if co.strip() and bodega.strip():
+                    pares[co.strip()] = bodega.strip()
+        return pares
+
     @field_validator("secret_key")
     @classmethod
     def _validar_secret_key(cls, valor: SecretStr) -> SecretStr:

@@ -375,6 +375,41 @@ correcta de lo que llega, no una aproximación disfrazada. Pero el reporte por
 cliente y el cruce vendedor × cliente valen lo que valga la unicidad de los
 nombres en el maestro de terceros, y eso no se puede verificar desde aquí.
 
+### 4.6 Costo promedio y precio de lista por producto (`/carnes-frias/*`)
+
+Tres endpoints más de la misma API, que pese al prefijo responden para la
+compañía 3 (verificado el 30-nov-2026):
+
+| Endpoint | Parámetros | Devuelve |
+|---|---|---|
+| `GET /carnes-frias/productos` | `empresa`, `q` (≥ 1 carácter), `fecha`, `lista` | `codigo`, `descripcion`, `referencia`, `um`, `maneja_lote`; máx. 40 filas. `q` casa también por **referencia** (`1001` → LOMO FINO y también `11001`) |
+| `GET /carnes-frias/bodegas` | `empresa`, `co` | Bodegas del centro; Planta tiene 12, Montería 2 |
+| `GET /carnes-frias/detalle-item` | `empresa`, `co`, **`bodega`**, `item` (= `codigo`, no la referencia), `fecha`, `lista`, `lote?` | `existencia`, `costo_promedio`, `precio_venta`, `tiene_costo`, `incluye_impuestos`, `valoracion_costo`, `avisos` |
+
+Lo que hay que saber antes de usarlos:
+
+- **`bodega` es obligatoria** (422 sin ella) y **el costo cambia con la bodega**:
+  LOMO FINO al 30-nov valía $35 000/kg en canales, $51 258 en proceso y $70 517
+  en planta TAT. Sobre los 188 productos vendidos en Planta en noviembre,
+  30103 (PLANTA TAT) cubre el 95 % de la venta; 30102 (PROCESO) el 60 %.
+- **Trae basura en algunas bodegas**: ceros, negativos de millones (molida a
+  −35 873 254), un CAPON a $368 148/kg. Por eso SIGREP trata `costo <= 0` como
+  «sin costo» y guarda la bodega de la que salió cada cifra.
+- No acepta varios ítems por llamada (`item=1,3,4` → 400). ~150 ms por llamada;
+  ocho en paralelo resuelven 16 productos en 0,7 s.
+- La venta identifica el producto por `Item_Ref` y este endpoint exige el
+  `codigo`: la traducción se hace una vez por producto vía `/productos` y se
+  recuerda en `agro_items_siesa`.
+- Los **servicios** (`99xxx`, el 20 % de la venta) no existen en `/productos`:
+  no tienen inventario.
+- `lista=001` devuelve `precio_venta` **sin impuestos** para la compañía 3.
+
+SIGREP los usa para una **foto diaria** complementaria —`agro_costos_inventario`—
+que Costos y margen pone al lado del costo de facturación. El costo de la t470
+resultó coherente con estas bodegas en la mayoría de productos (±5 %) y ahí donde
+no lo es —LOMO FINO facturado a $737/kg en una línea— la diferencia queda
+marcada para revisarla en SIESA. Ver «Costos de inventario» en `API.md`.
+
 ---
 
 ## 5. Cómo está implementado en SIGREP

@@ -1,37 +1,130 @@
-import { useMemo, useState } from "react";
+import { Fragment, useMemo, useState } from "react";
 
 import { useCostosMargenAgro } from "@/api/consultasAgro";
-import type { FilaCostoAgro } from "@/api/tiposAgro";
+import type { FilaCostoAgro, FotoCostosAgro } from "@/api/tiposAgro";
 import { AvisoError, Cargando, Tarjeta, Vacio } from "@/componentes/comunes";
 import { BarraFiltrosAgro, filtrosAgroDe, useFiltros } from "@/componentes/filtros";
 import { Indicador } from "@/componentes/indicadores";
-import { dinero, porcentaje } from "@/utilidades/formato";
+import { dinero, fecha, fechaHora, porcentaje } from "@/utilidades/formato";
 
 function normalizar(texto: string): string {
   return texto.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase("es");
+}
+
+type Disponibilidad = "todos" | "con-costo" | "sin-costo" | "con-alerta";
+
+/**
+ * Columnas de la tabla. Las tres de inventario solo aparecen en las filas de
+ * producto y cuando hay una foto de costos: fuera de ahí no hay dato que
+ * mostrar y una columna de guiones solo estorba.
+ */
+function Encabezados({ producto, inventario }: { producto: boolean; inventario: boolean }) {
+  return (
+    <tr>
+      <th scope="col">{producto ? "Producto" : "Descripción"}</th>
+      <th scope="col" className="numero">Venta</th>
+      <th scope="col" className="numero">Kilos</th>
+      <th scope="col" className="numero">Venta kilo</th>
+      <th scope="col" className="numero" title="Costo asignado por SIESA al facturar (TotalCosto de la t470)">
+        Costo
+      </th>
+      <th scope="col" className="numero">Costo %</th>
+      <th scope="col" className="numero">Margen</th>
+      <th scope="col" className="numero" title="(Venta − Costo) ÷ Venta">Margen %</th>
+      {inventario ? (
+        <>
+          <th
+            scope="col"
+            className="numero"
+            title="Costo promedio del inventario en SIESA (detalle-item), por kilo, a la fecha de la foto"
+          >
+            Inv. $/kg
+          </th>
+          <th scope="col" className="numero" title="Precio de la lista configurada, por kilo, sin impuestos">
+            Lista $/kg
+          </th>
+          <th
+            scope="col"
+            className="numero"
+            title="(Costo inventario − Costo facturación) ÷ Costo facturación. Con marca cuando supera el umbral."
+          >
+            Dif. costo
+          </th>
+        </>
+      ) : null}
+    </tr>
+  );
+}
+
+function Celdas({ fila, inventario }: { fila: FilaCostoAgro; inventario: boolean }) {
+  return (
+    <>
+      <td className="numero">{dinero(fila.venta)}</td>
+      <td className="numero">{fila.kilos}</td>
+      <td className="numero">{fila.venta_por_kilo == null ? "—" : dinero(fila.venta_por_kilo)}</td>
+      <td className="numero">{fila.costo == null ? "—" : dinero(fila.costo)}</td>
+      <td className="numero">{fila.costo_porcentaje == null ? "—" : porcentaje(fila.costo_porcentaje)}</td>
+      <td className="numero">{fila.margen_valor == null ? "—" : dinero(fila.margen_valor)}</td>
+      <td className="numero">{fila.margen_porcentaje == null ? "—" : porcentaje(fila.margen_porcentaje)}</td>
+      {inventario ? (
+        <>
+          <td className="numero">
+            {fila.costo_inventario_kilo == null ? "—" : dinero(fila.costo_inventario_kilo)}
+          </td>
+          <td className="numero">{fila.precio_lista_kilo == null ? "—" : dinero(fila.precio_lista_kilo)}</td>
+          <td className={`numero${fila.alerta_costo ? " costos-agro__alerta" : ""}`}>
+            {fila.diferencia_costo == null ? (
+              "—"
+            ) : (
+              <>
+                {fila.alerta_costo ? (
+                  <span
+                    className="costos-agro__marca"
+                    role="img"
+                    aria-label="Diferencia por encima del umbral"
+                    title="Revisar el costo de este producto en SIESA"
+                  >
+                    !
+                  </span>
+                ) : null}
+                {fila.diferencia_costo.trim().startsWith("-") ? "" : "+"}
+                {porcentaje(fila.diferencia_costo)}
+              </>
+            )}
+          </td>
+        </>
+      ) : null}
+    </>
+  );
 }
 
 function TablaCostosAgro({
   titulo,
   filas,
   productos = false,
+  inventario = false,
 }: {
   titulo: string;
   filas: FilaCostoAgro[];
   productos?: boolean;
+  /** Hay foto de costos: las filas de producto llevan las columnas de inventario. */
+  inventario?: boolean;
 }) {
   const [busqueda, setBusqueda] = useState("");
-  const [disponibilidad, setDisponibilidad] = useState<"todos" | "con-costo" | "sin-costo">("todos");
+  const [disponibilidad, setDisponibilidad] = useState<Disponibilidad>("todos");
   const [expandida, setExpandida] = useState<string | null>(null);
   const esCategoria = titulo === "Costo por categoría";
   const patron = normalizar(busqueda.trim());
+  const columnas = 8 + (inventario ? 3 : 0);
 
   const visibles = useMemo(
     () => filas.filter((fila) => {
       const coincide = !patron || normalizar(`${fila.clave} ${fila.nombre}`).includes(patron);
       const coincideCosto =
         disponibilidad === "todos" ||
-        (disponibilidad === "con-costo" ? fila.costo != null : fila.costo == null);
+        (disponibilidad === "con-costo" && fila.costo != null) ||
+        (disponibilidad === "sin-costo" && fila.costo == null) ||
+        (disponibilidad === "con-alerta" && fila.alerta_costo);
       return coincide && coincideCosto;
     }),
     [filas, patron, disponibilidad],
@@ -60,11 +153,12 @@ function TablaCostosAgro({
                 <select
                   className="campo__control"
                   value={disponibilidad}
-                  onChange={(evento) => setDisponibilidad(evento.target.value as "todos" | "con-costo" | "sin-costo")}
+                  onChange={(evento) => setDisponibilidad(evento.target.value as Disponibilidad)}
                 >
                   <option value="todos">Todos los productos</option>
                   <option value="con-costo">Con costo</option>
                   <option value="sin-costo">Sin costo</option>
+                  {inventario ? <option value="con-alerta">Con diferencia de costo</option> : null}
                 </select>
               </label>
               <span className="tenue" role="status">
@@ -90,25 +184,16 @@ function TablaCostosAgro({
             <Vacio titulo="Sin resultados" detalle="Cambia la búsqueda o el filtro de costo." />
           ) : (
             <div className="tabla-envoltorio">
-              <table className="tabla tabla--costos">
+              <table className={`tabla tabla--costos${productos && inventario ? " tabla--costos-inventario" : ""}`}>
                 <thead>
-                  <tr>
-                    <th scope="col">{productos ? "Producto" : "Descripción"}</th>
-                    <th scope="col" className="numero">Venta</th>
-                    <th scope="col" className="numero">Kilos</th>
-                    <th scope="col" className="numero">Venta kilo</th>
-                    <th scope="col" className="numero">Costo</th>
-                    <th scope="col" className="numero">Costo %</th>
-                    <th scope="col" className="numero">Margen</th>
-                    <th scope="col" className="numero">Margen %</th>
-                  </tr>
+                  <Encabezados producto={productos} inventario={productos && inventario} />
                 </thead>
                 <tbody>
                   {visibles.map((fila) => {
                     const abierta = expandida === fila.clave;
                     return (
-                      <>
-                        <tr key={fila.clave}>
+                      <Fragment key={fila.clave}>
+                        <tr>
                           <th scope="row">
                             {esCategoria ? (
                               <button
@@ -122,45 +207,24 @@ function TablaCostosAgro({
                               </button>
                             ) : fila.nombre}
                           </th>
-                          <td className="numero">{dinero(fila.venta)}</td>
-                          <td className="numero">{fila.kilos}</td>
-                          <td className="numero">{fila.venta_por_kilo == null ? "—" : dinero(fila.venta_por_kilo)}</td>
-                          <td className="numero">{fila.costo == null ? "—" : dinero(fila.costo)}</td>
-                          <td className="numero">{fila.costo_porcentaje == null ? "—" : porcentaje(fila.costo_porcentaje)}</td>
-                          <td className="numero">{fila.margen_valor == null ? "—" : dinero(fila.margen_valor)}</td>
-                          <td className="numero">{fila.margen_porcentaje == null ? "—" : porcentaje(fila.margen_porcentaje)}</td>
+                          <Celdas fila={fila} inventario={productos && inventario} />
                         </tr>
                         {esCategoria && abierta ? (
-                          <tr key={`${fila.clave}-detalle`} className="matriz-categorias__detalle">
-                            <td colSpan={8}>
+                          <tr className="matriz-categorias__detalle">
+                            <td colSpan={columnas}>
                               {(fila.productos?.length ?? 0) === 0 ? (
                                 <Vacio titulo="Sin productos en esta categoría" />
                               ) : (
                                 <div className="tabla-envoltorio matriz-categorias__detalle-tabla">
-                                  <table className="tabla tabla--costos">
+                                  <table className={`tabla tabla--costos${inventario ? " tabla--costos-inventario" : ""}`}>
                                     <thead>
-                                      <tr>
-                                        <th scope="col">Producto</th>
-                                        <th scope="col" className="numero">Venta</th>
-                                        <th scope="col" className="numero">Kilos</th>
-                                        <th scope="col" className="numero">Venta kilo</th>
-                                        <th scope="col" className="numero">Costo</th>
-                                        <th scope="col" className="numero">Costo %</th>
-                                        <th scope="col" className="numero">Margen</th>
-                                        <th scope="col" className="numero">Margen %</th>
-                                      </tr>
+                                      <Encabezados producto inventario={inventario} />
                                     </thead>
                                     <tbody>
                                       {fila.productos.map((producto) => (
                                         <tr key={producto.clave}>
                                           <th scope="row">{producto.nombre}</th>
-                                          <td className="numero">{dinero(producto.venta)}</td>
-                                          <td className="numero">{producto.kilos}</td>
-                                          <td className="numero">{producto.venta_por_kilo == null ? "—" : dinero(producto.venta_por_kilo)}</td>
-                                          <td className="numero">{producto.costo == null ? "—" : dinero(producto.costo)}</td>
-                                          <td className="numero">{producto.costo_porcentaje == null ? "—" : porcentaje(producto.costo_porcentaje)}</td>
-                                          <td className="numero">{producto.margen_valor == null ? "—" : dinero(producto.margen_valor)}</td>
-                                          <td className="numero">{producto.margen_porcentaje == null ? "—" : porcentaje(producto.margen_porcentaje)}</td>
+                                          <Celdas fila={producto} inventario={inventario} />
                                         </tr>
                                       ))}
                                     </tbody>
@@ -170,7 +234,7 @@ function TablaCostosAgro({
                             </td>
                           </tr>
                         ) : null}
-                      </>
+                      </Fragment>
                     );
                   })}
                 </tbody>
@@ -183,10 +247,24 @@ function TablaCostosAgro({
   );
 }
 
+function descripcionFoto(foto: FotoCostosAgro): string {
+  const bodegas = Object.entries(foto.bodegas)
+    .map(([co, bodega]) => `${co} → ${bodega}`)
+    .join(", ");
+  const cuando = foto.capturado_en ? ` (capturada ${fechaHora(foto.capturado_en)})` : "";
+  return (
+    `Costo de inventario SIESA: foto del ${fecha(foto.fecha)}${cuando}; ` +
+    `bodega preferida por centro ${bodegas}, lista ${foto.lista}. ` +
+    `${foto.productos_con_costo} productos con costo, ${foto.productos_sin_costo} sin costo en ninguna bodega. ` +
+    `Se marca la diferencia mayor que ${porcentaje(foto.umbral_alerta)} frente al costo de facturación.`
+  );
+}
+
 export function CostosMargenAgro() {
   const control = useFiltros();
   const filtros = useMemo(() => filtrosAgroDe(control.filtros), [control.filtros]);
   const { data, isLoading, error } = useCostosMargenAgro(filtros);
+  const foto = data?.costo_inventario ?? null;
 
   return (
     <div className="pila">
@@ -198,7 +276,7 @@ export function CostosMargenAgro() {
         <>
           <Tarjeta
             titulo="Costos y margen"
-            descripcion={`Venta, costo, impuesto y margen acumulados al ${data.fecha_corte}.`}
+            descripcion={`Venta sin impuesto, costo de facturación y margen acumulados al ${data.fecha_corte}.`}
             sinRelleno
           >
             <div className="rejilla rejilla--indicadores">
@@ -218,9 +296,15 @@ export function CostosMargenAgro() {
             </div>
           </Tarjeta>
 
+          <p className="tenue costos-agro__foto" role="note">
+            {foto
+              ? descripcionFoto(foto)
+              : "Sin foto de costos de inventario todavía: se toma al terminar cada ingesta o desde la pantalla de Ingesta."}
+          </p>
+
           <TablaCostosAgro titulo="Costo por centro de operación" filas={data.centros} />
-          <TablaCostosAgro titulo="Costo por categoría" filas={data.categorias} />
-          <TablaCostosAgro titulo="Costo por producto" filas={data.productos} productos />
+          <TablaCostosAgro titulo="Costo por categoría" filas={data.categorias} inventario={foto != null} />
+          <TablaCostosAgro titulo="Costo por producto" filas={data.productos} productos inventario={foto != null} />
         </>
       ) : null}
     </div>
