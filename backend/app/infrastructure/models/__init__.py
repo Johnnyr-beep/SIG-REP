@@ -50,6 +50,7 @@ from app.infrastructure.models.transantacruz import (
     TscRemesaVehiculo,
     TscVehiculo,
 )
+from app.infrastructure.models.ultimo_costo import UltimoCostoEntrada
 from app.infrastructure.models.usuario import (
     IntentoAcceso,
     Usuario,
@@ -99,6 +100,7 @@ __all__ = [
     "TscRechazoIngesta",
     "TscRemesaVehiculo",
     "TscVehiculo",
+    "UltimoCostoEntrada",
     "Usuario",
     "UsuarioAuditoria",
     "UsuarioPermiso",

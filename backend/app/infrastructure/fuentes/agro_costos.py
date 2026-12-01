@@ -39,6 +39,7 @@ from __future__ import annotations
 
 import csv
 import io
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal, InvalidOperation
@@ -138,7 +139,14 @@ class FuenteCostosAgro(Protocol):
 
     def detalle_item(self, co: str, bodega: str, codigo: str, fecha: date) -> DetalleItemSiesa: ...
 
-    def movimientos(self, desde: date, hasta: date) -> list[MovimientoInventario]: ...
+    def movimientos(
+        self,
+        desde: date,
+        hasta: date,
+        *,
+        companias: Sequence[int] | None = None,
+        tipo_docto: str | None = None,
+    ) -> list[MovimientoInventario]: ...
 
 
 def _decimal(valor: object) -> Decimal | None:
@@ -244,23 +252,40 @@ class FuenteCostosSiesa:
 
     # ── HTTP ──────────────────────────────────────────────────────────────────
 
-    def movimientos(self, desde: date, hasta: date) -> list[MovimientoInventario]:
-        """El kardex de la compañía en el rango, en una sola descarga CSV.
+    def movimientos(
+        self,
+        desde: date,
+        hasta: date,
+        *,
+        companias: Sequence[int] | None = None,
+        tipo_docto: str | None = None,
+    ) -> list[MovimientoInventario]:
+        """El kardex en el rango, en una sola descarga CSV.
 
-        `format=csv` devuelve el rango entero sin paginar (nov-2026: 47 085
-        filas, 6,7 MB, 19 s). Las filas con cantidad o costo ilegibles se
-        descartan: son el dato de otro, no el nuestro.
+        `format=csv` devuelve el rango entero sin paginar (nov-2026, compañía
+        3: 47 085 filas, 6,7 MB, 19 s). Por defecto es la compañía de la
+        configuración; `companias` pide varias a la vez —el parámetro va
+        repetido, la API no admite listas separadas por coma— y `tipo_docto`
+        recorta a un solo tipo de documento en el origen, que es como Carnes
+        baja solo las entradas (2,5 MB) en vez del kardex entero (63 MB). Las
+        filas con cantidad o costo ilegibles se descartan: son el dato de
+        otro, no el nuestro.
         """
         cabeceras = {
             "Authorization": self._configuracion.cabeceras()["Authorization"],
             "Accept": "text/csv",
         }
-        parametros = {
-            "fecha_inicio": desde.isoformat(),
-            "fecha_fin": hasta.isoformat(),
-            "compania": str(self._configuracion.compania),
-            "format": "csv",
-        }
+        parametros: list[tuple[str, str | int | float | bool | None]] = [
+            ("fecha_inicio", desde.isoformat()),
+            ("fecha_fin", hasta.isoformat()),
+            *(
+                ("compania", str(compania))
+                for compania in (companias or (self._configuracion.compania,))
+            ),
+            ("format", "csv"),
+        ]
+        if tipo_docto:
+            parametros.append(("tipo_docto", tipo_docto))
         try:
             respuesta = self._cliente.get(
                 RUTA_MOVIMIENTOS, params=parametros, headers=cabeceras, timeout=600.0

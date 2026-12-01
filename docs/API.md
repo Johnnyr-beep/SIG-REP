@@ -212,8 +212,30 @@ GET /reportes/clientes/canales-facturados?periodo=2026-09
   -> { periodo, periodo_solicitado, total_venta,
      filas: [ {canal, venta, participacion} ] }
 
+GET /reportes/costos?periodo=2026-11[&grupo=&punto_venta=&categoria=]
+  -> { consolidado, grupos, puntos_venta, categorias, productos,
+       ultimo_costo_actualizado_en, parametros_calculo }
+     cada fila: venta, kilos, venta_por_kilo, costo, costo_por_kilo, costo_porcentaje,
+                margen_valor, margen_porcentaje, cobertura_costo,
+                ultimo_costo_kilo, ultimo_costo_fecha, ultimo_costo_cobertura
+
+GET  /reportes/costos/ultimo-costo/estado      -> {actualizado_en, registros, referencias, ...}
+POST /reportes/costos/ultimo-costo/actualizar?desde=&hasta=   (ANALISTA/GERENTE, ≤ 92 días)
+
 GET /reportes/{cualquiera}/exportar?...   -> .xlsx (mismos filtros)
 ```
+
+**Último costo de ingreso (Carnes).** `ultimo_costo_kilo` es el costo unitario
+de la última entrada del producto **al punto de venta** según el kardex de
+SIESA (`/ventas/movimientos-inventario`, compañías 4, 6 y 7; solo los tipos de
+documento `EIN`, `EXC` y `EAC`: los traslados mueven el mismo inventario y no
+cuentan). Se guarda por `(punto de venta, referencia)` y solo avanza: una
+recaptura de un mes viejo no retrocede el costo vigente. En el producto va
+ponderado por los kilos vendidos en cada punto; en punto de venta, grupo,
+categoría y consolidado, por los kilos de cada producto; `ultimo_costo_cobertura`
+dice qué fracción de los kilos lo respalda. Se actualiza solo al terminar cada
+corrida de `POST /ingesta/ejecutar` en Carnes y a mano con el `POST` de arriba.
+`costo_por_kilo` es `costo ÷ kilos`, solo con costo completo.
 
 `semaforo`: `VERDE` | `AMARILLO` | `ROJO` | `SIN_PRESUPUESTO`.
 

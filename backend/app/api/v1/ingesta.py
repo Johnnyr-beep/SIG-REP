@@ -13,9 +13,14 @@ from typing import Annotated
 from fastapi import APIRouter, File, Query, UploadFile
 
 from app.api.v1 import AnalistaDep, LecturaDep
+from app.application.services.costos_carnes_service import UltimoCostoCarnesService
 from app.application.services.ingesta_service import IngestaService
 from app.core.deps import SesionDep, UnidadDep, leer_subida
+from app.core.logging import obtener_logger
+from app.domain.enums import EstadoCorrida
 from app.schemas.ingesta import CorridaSalida, RechazoSalida, SolicitudIngesta
+
+logger = obtener_logger(__name__)
 
 router = APIRouter(prefix="/ingesta", tags=["Ingesta"])
 
@@ -35,8 +40,27 @@ EXTENSIONES_ARCHIVO = (".xlsx", ".xlsm")
 def ejecutar(
     datos: SolicitudIngesta, usuario: AnalistaDep, sesion: SesionDep, unidad: UnidadDep
 ) -> CorridaSalida:
-    """RBAC: ANALISTA (y GERENTE). Pendiente de implementación (501)."""
-    return IngestaService(sesion, unidad).ejecutar(datos.desde, datos.hasta, datos.fuente, usuario)
+    """RBAC: ANALISTA (y GERENTE).
+
+    En Carnes Santacruz, al terminar una corrida que cargó venta, actualiza el
+    último costo de ingreso del kardex para lo vendido en el rango. Un fallo
+    ahí **no** afecta la corrida: la venta vale igual sin la columna
+    complementaria y el motivo queda en la bitácora.
+    """
+    corrida = IngestaService(sesion, unidad).ejecutar(
+        datos.desde, datos.hasta, datos.fuente, usuario
+    )
+    if unidad == "carnes" and corrida.estado != EstadoCorrida.FALLIDA.value:
+        sesion.commit()
+        try:
+            UltimoCostoCarnesService(sesion).actualizar(datos.desde, datos.hasta)
+            sesion.commit()
+        except Exception:
+            sesion.rollback()
+            logger.exception(
+                "ultimo_costo_carnes_fallido", desde=str(datos.desde), hasta=str(datos.hasta)
+            )
+    return corrida
 
 
 @router.post("/archivo", response_model=CorridaSalida, summary="Cargar venta desde archivo")

@@ -17,9 +17,10 @@ from fastapi import APIRouter, Depends, Query
 from fastapi.responses import Response
 from sqlalchemy import select
 
-from app.api.v1 import LecturaDep
+from app.api.v1 import AnalistaDep, LecturaDep
 from app.application.services import exportacion_service
 from app.application.services.canales_facturados_service import ventas_facturadas_por_canal
+from app.application.services.costos_carnes_service import UltimoCostoCarnesService
 from app.application.services.inteligencia_gerencial_carnes_service import (
     InteligenciaGerencialCarnesService,
 )
@@ -61,12 +62,14 @@ from app.infrastructure.models.organizacion import PuntoVenta
 from app.infrastructure.models.usuario import Usuario
 from app.schemas.inteligencia_gerencial import RespuestaInteligenciaGerencial
 from app.schemas.reportes import (
+    EstadoUltimoCostoSalida,
     RespuestaCanalesFacturados,
     RespuestaClientes,
     RespuestaCostos,
     RespuestaCumplimiento,
     RespuestaTablero,
     RespuestaVentaDiaria,
+    ResultadoUltimoCostoSalida,
 )
 
 router = APIRouter(prefix="/reportes", tags=["Reportes"])
@@ -219,6 +222,44 @@ def costos(
     if permisos_granulares and not usuario.tiene_permiso(PERMISO_COSTO_POR_PRODUCTO):
         respuesta.productos = []
     return respuesta
+
+
+@router.get(
+    "/costos/ultimo-costo/estado",
+    response_model=EstadoUltimoCostoSalida,
+    summary="Estado del último costo de ingreso",
+)
+def estado_ultimo_costo(
+    _: Annotated[Usuario, Depends(exigir_permiso_consulta(PERMISO_CONSULTAR_COSTOS))],
+    sesion: SesionDep,
+) -> EstadoUltimoCostoSalida:
+    return UltimoCostoCarnesService(sesion).estado()
+
+
+@router.post(
+    "/costos/ultimo-costo/actualizar",
+    response_model=ResultadoUltimoCostoSalida,
+    summary="Actualizar el último costo de ingreso desde el kardex",
+)
+def actualizar_ultimo_costo(
+    _: AnalistaDep,
+    sesion: SesionDep,
+    desde: date,
+    hasta: date,
+) -> ResultadoUltimoCostoSalida:
+    """Lee el kardex de SIESA (entradas `EIN`, `EXC`, `EAC` de las compañías de
+    carnes) desde un mes antes de `desde` y guarda, por punto de venta y
+    referencia vendidos en el rango, la entrada más reciente. Tarda unos
+    segundos por mes; la petición espera a que termine para devolver el conteo.
+    También se ejecuta sola al terminar cada corrida de ingesta.
+    """
+    if desde > hasta:
+        raise ErrorValidacion("«desde» no puede ser posterior a «hasta».")
+    if (hasta - desde).days > 92:
+        raise ErrorValidacion("El rango no puede superar 92 días.")
+    resultado = UltimoCostoCarnesService(sesion).actualizar(desde, hasta)
+    sesion.commit()
+    return resultado
 
 
 @router.get(

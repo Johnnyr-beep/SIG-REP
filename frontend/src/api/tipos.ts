@@ -408,12 +408,23 @@ export interface FilaCostos {
   kilos: string;
   venta_por_kilo: string | null;
   costo: string | null;
+  /** `costo ÷ kilos`; `null` sin costo completo o sin kilos. */
+  costo_por_kilo: string | null;
   costo_porcentaje: string | null;
   margen_valor: string | null;
   margen_porcentaje: string | null;
   cobertura_costo: string | null;
   lineas: number;
   lineas_con_costo: number;
+  /**
+   * Último costo de ingreso al punto de venta según el kardex de SIESA, por
+   * kilo y ponderado por los kilos vendidos; `null` sin captura o sin entrada
+   * registrada. `ultimo_costo_cobertura` dice qué fracción de los kilos lo
+   * respalda.
+   */
+  ultimo_costo_kilo: string | null;
+  ultimo_costo_fecha: string | null;
+  ultimo_costo_cobertura: string | null;
 }
 
 export interface FilaCostoGrupo extends FilaCostos {
@@ -445,7 +456,28 @@ export interface RespuestaCostos {
   puntos_venta: FilaCostoPuntoVenta[];
   categorias: FilaCostoCategoria[];
   productos: FilaCostoProducto[];
+  /** `null` si nunca se ha capturado el último costo del kardex. */
+  ultimo_costo_actualizado_en: string | null;
   parametros_calculo: ParametrosCalculo;
+}
+
+export interface EstadoUltimoCosto {
+  actualizado_en: string | null;
+  registros: number;
+  referencias: number;
+  puntos_venta: number;
+  fecha_maxima: string | null;
+  tipos_documento: string[];
+}
+
+export interface ResultadoUltimoCosto {
+  desde_kardex: string;
+  hasta: string;
+  movimientos_leidos: number;
+  pares_con_costo: number;
+  pares_actualizados: number;
+  pares_sin_entrada: number;
+  actualizado_en: string;
 }
 
 export interface FilaVentaDiaria {

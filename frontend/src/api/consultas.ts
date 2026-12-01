@@ -43,7 +43,9 @@ import type {
   RespuestaClientes,
   RespuestaCanalesFacturados,
   RespuestaCumplimiento,
+  EstadoUltimoCosto,
   RespuestaCostos,
+  ResultadoUltimoCosto,
   RespuestaTablero,
   RespuestaVentaDiaria,
   ResultadoCargaMasiva,
@@ -318,6 +320,41 @@ export function useCostos(
         parametros: comoParametros(filtros),
       }),
     staleTime: 60_000,
+  });
+}
+
+/** Qu? hay guardado del ?ltimo costo de ingreso del kardex (Carnes). */
+export function useEstadoUltimoCosto(): UseQueryResult<EstadoUltimoCosto> {
+  return useQuery({
+    queryKey: ["reporte", "ultimo-costo", "estado"],
+    queryFn: () => peticion<EstadoUltimoCosto>("/reportes/costos/ultimo-costo/estado"),
+    staleTime: 60_000,
+  });
+}
+
+/**
+ * Actualiza el ?ltimo costo desde el kardex para lo vendido en el rango.
+ *
+ * Tarda unos segundos por mes (tres descargas del kardex por mes). Al terminar
+ * invalida los reportes de costos para que la columna se refresque.
+ */
+export function useActualizarUltimoCosto(): UseMutationResult<
+  ResultadoUltimoCosto,
+  Error,
+  { desde: string; hasta: string }
+> {
+  const cliente = useQueryClient();
+  return useMutation({
+    mutationFn: ({ desde, hasta }) =>
+      peticion<ResultadoUltimoCosto>("/reportes/costos/ultimo-costo/actualizar", {
+        metodo: "POST",
+        parametros: { desde, hasta },
+        timeoutMs: 300_000,
+      }),
+    onSuccess: () => {
+      void cliente.invalidateQueries({ queryKey: ["reporte", "ultimo-costo"] });
+      void cliente.invalidateQueries({ queryKey: ["reporte", "costos"] });
+    },
   });
 }
 

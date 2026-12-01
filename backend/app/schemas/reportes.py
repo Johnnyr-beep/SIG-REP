@@ -12,7 +12,7 @@ como opcional. Duplicar el esquema es cómo se empieza a divergir.
 
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, datetime
 
 from pydantic import BaseModel, Field
 
@@ -85,12 +85,25 @@ class FilaCostos(EsquemaBase):
     kilos: DecimalStr
     venta_por_kilo: DecimalStr | None = None
     costo: DecimalStr | None = None
+    #: `costo ÷ kilos`; `null` sin costo o sin kilos.
+    costo_por_kilo: DecimalStr | None = None
     costo_porcentaje: DecimalStr | None = None
     margen_valor: DecimalStr | None = None
     margen_porcentaje: DecimalStr | None = None
     cobertura_costo: DecimalStr | None = None
     lineas: int
     lineas_con_costo: int
+    #: Último costo de ingreso al punto de venta según el kardex de SIESA
+    #: (entradas `EIN`/`EXC`/`EAC`, sin traslados), por kilo. En el producto es
+    #: el de cada punto ponderado por los kilos vendidos en él; en punto de
+    #: venta, grupo, categoría y consolidado, el de sus productos ponderado por
+    #: kilos. `null` si ningún producto del corte tiene entrada registrada.
+    ultimo_costo_kilo: DecimalStr | None = None
+    #: La fecha más reciente entre las entradas que entraron en el ponderado.
+    ultimo_costo_fecha: date | None = None
+    #: Fracción de los kilos del corte que tienen último costo: dice cuánto
+    #: del agregado respalda la cifra.
+    ultimo_costo_cobertura: DecimalStr | None = None
 
 
 class FilaCostoGrupo(FilaCostos):
@@ -258,7 +271,37 @@ class RespuestaCostos(BaseModel):
     puntos_venta: list[FilaCostoPuntoVenta]
     categorias: list[FilaCostoCategoria]
     productos: list[FilaCostoProducto]
+    #: Cuándo se actualizó por última vez el último costo del kardex; `null`
+    #: si nunca se ha capturado y las columnas de último costo van vacías.
+    ultimo_costo_actualizado_en: datetime | None = None
     parametros_calculo: ParametrosCalculo
+
+
+class EstadoUltimoCostoSalida(BaseModel):
+    """Qué hay guardado del último costo de ingreso, para la pantalla de costos."""
+
+    actualizado_en: datetime | None
+    #: Pares `(punto de venta, referencia)` con entrada registrada.
+    registros: int
+    referencias: int
+    puntos_venta: int
+    #: La entrada más reciente guardada.
+    fecha_maxima: date | None
+    tipos_documento: list[str]
+
+
+class ResultadoUltimoCostoSalida(BaseModel):
+    """Lo que dejó una actualización del último costo desde el kardex."""
+
+    desde_kardex: date
+    hasta: date
+    movimientos_leidos: int
+    #: Pares `(punto de venta, referencia)` vendidos en el rango que quedaron
+    #: con último costo, y cuántos de ellos cambiaron en esta pasada.
+    pares_con_costo: int
+    pares_actualizados: int
+    pares_sin_entrada: int
+    actualizado_en: datetime
 
 
 class FilaVentaDiaria(BaseModel):

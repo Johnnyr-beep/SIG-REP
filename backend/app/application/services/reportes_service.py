@@ -25,13 +25,14 @@ from __future__ import annotations
 from collections import defaultdict
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field, replace
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from decimal import Decimal
 
 from sqlalchemy import Select, case, func, select
 from sqlalchemy.orm import InstrumentedAttribute, Session
 
 from app.application.services.calendario_service import CalendarioService, DiasZona
+from app.application.services.costos_carnes_service import UltimoCostoCarnesService
 from app.application.services.periodos import (
     buscar_periodo,
     fecha_corte_efectiva,
@@ -61,6 +62,7 @@ from app.infrastructure.models.historia_venta import HistoriaVentaManual
 from app.infrastructure.models.organizacion import Grupo, PuntoVenta
 from app.infrastructure.models.periodo import Periodo
 from app.infrastructure.models.presupuesto import Presupuesto
+from app.infrastructure.models.ultimo_costo import UltimoCostoEntrada
 from app.infrastructure.models.venta import Cliente, VentaLinea
 from app.schemas.reportes import (
     FilaCategoria,
@@ -243,6 +245,58 @@ class Presupuestado:
         if not self.definido:
             return None
         return self.monto if medida is Medida.VALOR else self.kilos
+
+
+@dataclass
+class _PonderadoUltimoCosto:
+    """Acumula el último costo de ingreso de un nivel, ponderado por kilos.
+
+    Cada kilo vendido de una referencia en un punto aporta el último costo de
+    **esa referencia en ese punto**. Los kilos sin entrada registrada cuentan
+    en `kilos_totales` y no en el ponderado: por eso existe `cobertura`.
+    """
+
+    suma_costo: Decimal = CERO
+    kilos_con_costo: Decimal = CERO
+    kilos_totales: Decimal = CERO
+    fecha: date | None = None
+
+    def sumar(self, kilos: Decimal, entrada: UltimoCostoEntrada | None) -> None:
+        self.kilos_totales += kilos
+        if entrada is None:
+            return
+        self.suma_costo += kilos * entrada.costo_unitario
+        self.kilos_con_costo += kilos
+        if self.fecha is None or entrada.fecha > self.fecha:
+            self.fecha = entrada.fecha
+
+    @property
+    def costo_kilo(self) -> Decimal | None:
+        return dividir(self.suma_costo, self.kilos_con_costo)
+
+    @property
+    def cobertura(self) -> Decimal | None:
+        return dividir(self.kilos_con_costo, self.kilos_totales)
+
+
+@dataclass
+class _UltimosCostos:
+    """El ponderado en cada nivel del reporte de costos."""
+
+    actualizado_en: datetime | None = None
+    consolidado: _PonderadoUltimoCosto = field(default_factory=_PonderadoUltimoCosto)
+    por_referencia: defaultdict[str, _PonderadoUltimoCosto] = field(
+        default_factory=lambda: defaultdict(_PonderadoUltimoCosto)
+    )
+    por_punto: defaultdict[int, _PonderadoUltimoCosto] = field(
+        default_factory=lambda: defaultdict(_PonderadoUltimoCosto)
+    )
+    por_grupo: defaultdict[int, _PonderadoUltimoCosto] = field(
+        default_factory=lambda: defaultdict(_PonderadoUltimoCosto)
+    )
+    por_categoria: defaultdict[int, _PonderadoUltimoCosto] = field(
+        default_factory=lambda: defaultdict(_PonderadoUltimoCosto)
+    )
 
 
 @dataclass(frozen=True, slots=True)
@@ -824,16 +878,20 @@ class ReportesService:
         for totales in por_punto.values():
             consolidado.sumar(totales)
 
+        ultimo = self._ultimos_costos_ponderados(ctx)
+
         return RespuestaCostos(
             periodo=ctx.periodo.codigo,
             fecha_corte=ctx.fecha_corte,
-            consolidado=self._fila_costos(consolidado),
-            productos=self._filas_costo_producto(ctx),
+            consolidado=self._fila_costos(consolidado, ultimo.consolidado),
+            productos=self._filas_costo_producto(ctx, ultimo.por_referencia),
             grupos=[
                 FilaCostoGrupo(
                     codigo=grupo.codigo,
                     nombre=grupo.nombre,
-                    **self._fila_costos(por_grupo[grupo.id]).model_dump(),
+                    **self._fila_costos(
+                        por_grupo[grupo.id], ultimo.por_grupo.get(grupo.id)
+                    ).model_dump(),
                 )
                 for grupo in self._grupos_ordenados()
                 if grupo.id in por_grupo
@@ -842,7 +900,9 @@ class ReportesService:
                 FilaCostoPuntoVenta(
                     punto_venta=punto.codigo_co,
                     nombre=punto.nombre,
-                    **self._fila_costos(por_punto[punto.id]).model_dump(),
+                    **self._fila_costos(
+                        por_punto[punto.id], ultimo.por_punto.get(punto.id)
+                    ).model_dump(),
                 )
                 for punto in sorted(ctx.puntos.values(), key=lambda fila: fila.codigo_co)
             ],
@@ -850,26 +910,85 @@ class ReportesService:
                 FilaCostoCategoria(
                     codigo=categoria.codigo,
                     nombre=categoria.nombre,
-                    **self._fila_costos(totales).model_dump(),
+                    **self._fila_costos(
+                        totales, ultimo.por_categoria.get(categoria_id)
+                    ).model_dump(),
                 )
                 for categoria_id, totales in sorted(
                     por_categoria.items(), key=lambda fila: ctx.categorias[fila[0]].orden
                 )
                 for categoria in [ctx.categorias[categoria_id]]
             ],
+            ultimo_costo_actualizado_en=ultimo.actualizado_en,
             parametros_calculo=self._parametros(ctx, None),
         )
 
+    def _ultimos_costos_ponderados(self, ctx: _Contexto) -> _UltimosCostos:
+        """El último costo de ingreso ponderado por kilos en cada nivel del reporte.
+
+        Una sola consulta por `(punto, categoría, referencia)` con los kilos
+        del corte, cruzada con lo guardado del kardex: cada kilo vendido de una
+        referencia en un punto aporta el último costo **de esa referencia en
+        ese punto**. De ahí salen el producto, el punto, el grupo, la
+        categoría y el consolidado, sin promediar promedios.
+        """
+        servicio = UltimoCostoCarnesService(self._sesion)
+        actualizado = servicio.ultima_actualizacion()
+        resultado = _UltimosCostos(actualizado_en=actualizado)
+        if actualizado is None:
+            return resultado
+        guardados = servicio.ultimos_costos()
+        consulta = (
+            select(
+                VentaLinea.punto_venta_id,
+                VentaLinea.categoria_id,
+                VentaLinea.referencia,
+                func.sum(VentaLinea.cantidad_inv),
+            )
+            .where(
+                VentaLinea.periodo_id == ctx.periodo.id,
+                VentaLinea.fecha <= ctx.fecha_corte,
+                VentaLinea.referencia.is_not(None),
+            )
+            .group_by(VentaLinea.punto_venta_id, VentaLinea.categoria_id, VentaLinea.referencia)
+        )
+        consulta = self._aplicar_filtro_puntos(consulta, ctx)
+        if ctx.categoria_id is not None:
+            consulta = consulta.where(VentaLinea.categoria_id == ctx.categoria_id)
+        for punto_id, categoria_id, referencia, kilos in self._sesion.execute(consulta):
+            kilos = Decimal(kilos or 0)
+            if kilos <= CERO:
+                continue
+            entrada = guardados.get((int(punto_id), str(referencia)))
+            niveles = [
+                resultado.consolidado,
+                resultado.por_referencia[str(referencia)],
+                resultado.por_punto[int(punto_id)],
+                resultado.por_categoria[int(categoria_id)],
+            ]
+            punto = ctx.puntos.get(int(punto_id))
+            if punto is not None and punto.grupo_id is not None:
+                niveles.append(resultado.por_grupo[punto.grupo_id])
+            for nivel in niveles:
+                nivel.sumar(kilos, entrada)
+        return resultado
+
     @staticmethod
-    def _fila_costos(totales: Totales) -> FilaCostos:
+    def _fila_costos(totales: Totales, ultimo: _PonderadoUltimoCosto | None = None) -> FilaCostos:
         cobertura = dividir(Decimal(totales.lineas_con_costo), Decimal(totales.lineas))
         costo = totales.costo if totales.lineas_con_costo > 0 else None
         venta_margen = totales.valor if totales.costo_completo else totales.valor_con_costo
+        # El costo por kilo solo tiene sentido con el costo completo: con una
+        # línea sin costo, los kilos están todos y el costo no.
+        costo_por_kilo = (
+            dividir(costo, totales.kilos) if costo is not None and totales.costo_completo else None
+        )
         return FilaCostos(
             venta=redondear_no_nulo(totales.valor, 2),
             kilos=redondear_no_nulo(totales.kilos, 2),
             venta_por_kilo=redondear(dividir(totales.valor, totales.kilos), 2),
             costo=redondear(costo, 2),
+            costo_por_kilo=redondear(costo_por_kilo, 2),
             costo_porcentaje=redondear_porcentaje(dividir(costo, venta_margen)),
             margen_valor=redondear(
                 margen_valor(venta_margen, costo, costo_completo=costo is not None), 2
@@ -880,9 +999,14 @@ class ReportesService:
             cobertura_costo=redondear_porcentaje(cobertura),
             lineas=totales.lineas,
             lineas_con_costo=totales.lineas_con_costo,
+            ultimo_costo_kilo=redondear(ultimo.costo_kilo, 2) if ultimo else None,
+            ultimo_costo_fecha=ultimo.fecha if ultimo else None,
+            ultimo_costo_cobertura=redondear_porcentaje(ultimo.cobertura) if ultimo else None,
         )
 
-    def _filas_costo_producto(self, ctx: _Contexto) -> list[FilaCostoProducto]:
+    def _filas_costo_producto(
+        self, ctx: _Contexto, ultimos: dict[str, _PonderadoUltimoCosto] | None = None
+    ) -> list[FilaCostoProducto]:
         """Costo y margen por ítem, ordenados de mayor a menor venta.
 
         `ctx.venta` llega agrupada por `(punto, categoría)` y no sirve aquí: el
@@ -901,7 +1025,9 @@ class ReportesService:
             FilaCostoProducto(
                 referencia=referencia,
                 nombre=nombre or "SIN PRODUCTO",
-                **self._fila_costos(totales).model_dump(),
+                **self._fila_costos(
+                    totales, (ultimos or {}).get(referencia) if referencia else None
+                ).model_dump(),
             )
             for referencia, (nombre, totales) in sorted(
                 por_referencia.items(), key=lambda fila: fila[1][1].valor, reverse=True
