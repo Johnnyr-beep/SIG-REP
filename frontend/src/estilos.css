@@ -6625,6 +6625,14 @@ textarea.campo__control {
   font-weight: 700;
 }
 
+:root[data-estilo="gerencial"] .tabla td.texto-peligro {
+  color: var(--peligro);
+}
+
+:root[data-estilo="gerencial"] .tabla td.texto-exito {
+  color: var(--exito);
+}
+
 :root[data-estilo="gerencial"] .tabla tbody tr:hover td,
 :root[data-estilo="gerencial"] .tabla tbody tr:hover th {
   background: #f6f9fd;

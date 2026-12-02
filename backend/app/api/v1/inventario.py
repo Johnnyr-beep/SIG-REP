@@ -63,6 +63,7 @@ def historico_inventario(
 
 
 _ALIAS_CANTIDADES = {
+    #: `Cant_Existencia`: la existencia al último cierre **acumulado** en SIESA.
     "existencia": (
         "existencia",
         "existencias",
@@ -70,7 +71,25 @@ _ALIAS_CANTIDADES = {
         "cantidadinventario",
         "cantexistencia",
     ),
-    "disponible": ("disponible", "disponibles"),
+    #: `Cant_Salida_Sin_Conf`: salidas (ventas) de los días que SIESA aún no
+    #: acumuló. `existencia − salida_sin_confirmar = existencia_actual`.
+    "salida_sin_confirmar": (
+        "cantsalidasinconf",
+        "cantsalidasinconfirmar",
+        "cantidadsalidasinconfirmar",
+        "salidasinconf",
+        "salidasinconfirmar",
+        "salidassinconfirmar",
+    ),
+    #: `Existencia_Actual`: la existencia real a la hora de la foto, que es la
+    #: que SIESA muestra como «Existencia actual» en su pantalla.
+    "existencia_actual": (
+        "existenciaactual",
+        "cantexistenciaactual",
+        "cantidadexistenciaactual",
+        "existenciareal",
+    ),
+    "disponible": ("disponible", "disponibles", "cantdisponible", "cantidaddisponible"),
     "comprometida": (
         "comprometida",
         "comprometido",

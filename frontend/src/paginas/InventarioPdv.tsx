@@ -7,10 +7,27 @@ import { dinero, fecha, fechaHora, numero } from "@/utilidades/formato";
 
 const FILAS_POR_PAGINA = 50;
 const DIAS_SIN_ROTACION = 10;
-const CANTIDADES_VISIBLES = ["existencia", "disponible"];
+const CANTIDADES_VISIBLES = [
+  "existencia",
+  "salida_sin_confirmar",
+  "existencia_actual",
+  "disponible",
+] as const;
+type ColumnaCantidad = (typeof CANTIDADES_VISIBLES)[number];
+
+const TITULOS_CANTIDAD: Record<ColumnaCantidad, string> = {
+  existencia:
+    "Existencia al último cierre acumulado en SIESA, sumada entre las bodegas del punto. Es la base del costo promedio",
+  salida_sin_confirmar:
+    "Salidas (ventas) de los días que SIESA todavía no acumuló; la existencia actual las descuenta",
+  existencia_actual:
+    "Existencia real a la hora de la foto: existencia acumulada − salida sin confirmar. La misma «Existencia actual» de la pantalla de SIESA; puede ser negativa",
+  disponible: "Cantidad disponible según SIESA",
+};
 
 type ClaveOrden =
   | "existencia"
+  | "existencia_actual"
   | "producto"
   | "referencia"
   | "costo_promedio_instalacion"
@@ -100,7 +117,7 @@ function fechaUltimaSalida(fila: FilaInventarioPdv): Date | null {
 }
 
 function estadoRotacion(fila: FilaInventarioPdv): EstadoRotacion {
-  const cantidad = Number(fila.existencia ?? fila.disponible);
+  const cantidad = Number(fila.existencia_actual ?? fila.existencia ?? fila.disponible);
   if (!Number.isFinite(cantidad)) return { etiqueta: "Sin dato", tono: "neutro" };
   if (cantidad <= 0) return { etiqueta: "Sin existencia", tono: "neutro" };
 
@@ -122,7 +139,9 @@ function normalizarBusqueda(valor: string): string {
 
 function etiquetaColumna(valor: string): string {
   const etiquetas: Record<string, string> = {
-    existencia: "Existencia actual",
+    existencia: "Existencia acumulada",
+    salida_sin_confirmar: "Salida sin confirmar",
+    existencia_actual: "Existencia actual",
     disponible: "Disponible",
     comprometida: "Comprometida",
     pendiente_entrada: "Pendiente de entrada",
@@ -139,6 +158,7 @@ function textoFila(fila: FilaInventarioPdv): string {
     fila.referencia,
     fila.unidad,
     fila.existencia,
+    fila.existencia_actual,
     fila.disponible,
     ...Object.entries(fila.datos)
       .filter(([columna]) => !ATRIBUTOS_OCULTOS.has(normalizarColumna(columna)))
@@ -160,8 +180,8 @@ export function InventarioPdv() {
   const filas = consulta.data?.filas ?? [];
   const columnasCantidad = useMemo(
     () =>
-      (consulta.data?.columnas ?? []).filter((columna) =>
-        CANTIDADES_VISIBLES.includes(columna),
+      (consulta.data?.columnas ?? []).filter((columna): columna is ColumnaCantidad =>
+        (CANTIDADES_VISIBLES as readonly string[]).includes(columna),
       ),
     [consulta.data?.columnas],
   );
@@ -176,6 +196,8 @@ export function InventarioPdv() {
             "producto",
             "unidad",
             "existencia",
+            "salida_sin_confirmar",
+            "existencia_actual",
             "disponible",
             "comprometida",
             "pendiente_entrada",
@@ -242,7 +264,8 @@ export function InventarioPdv() {
         descripcion={
           <>
             Una fila por producto y punto de venta; las bodegas del mismo punto se consolidan: la
-            existencia se suma y el costo promedio se pondera por existencia.{" "}
+            existencia se suma y el costo promedio se pondera por la existencia acumulada.
+            «Existencia actual» descuenta las salidas que SIESA aún no acumuló.{" "}
             {consulta.data?.actualizado_en
               ? `Foto de SIESA del ${fechaHora(consulta.data.actualizado_en)}; se refresca cada 5 minutos.`
               : "Foto de SIESA; se refresca cada 5 minutos."}
@@ -344,18 +367,18 @@ export function InventarioPdv() {
                     <th scope="col">Unidad</th>
                     <th scope="col">Rotación (10 días)</th>
                     {columnasCantidad.map((columna) =>
-                      columna === "existencia" ? (
+                      columna === "existencia" || columna === "existencia_actual" ? (
                         <EncabezadoOrdenable
                           key={columna}
-                          clave="existencia"
+                          clave={columna}
                           numero
-                          titulo="Suma de la existencia de las bodegas del punto en la foto de SIESA"
+                          titulo={TITULOS_CANTIDAD[columna]}
                           {...comun}
                         >
-                          Existencia actual
+                          {etiquetaColumna(columna)}
                         </EncabezadoOrdenable>
                       ) : (
-                        <th key={columna} scope="col" className="numero">
+                        <th key={columna} scope="col" className="numero" title={TITULOS_CANTIDAD[columna]}>
                           {etiquetaColumna(columna)}
                         </th>
                       ),
@@ -396,8 +419,17 @@ export function InventarioPdv() {
                         <td>{fila.unidad ?? "—"}</td>
                         <td><Distintivo tono={estado.tono}>{estado.etiqueta}</Distintivo></td>
                         {columnasCantidad.map((columna) => (
-                          <td key={columna} className="numero">
-                            {numero(fila[columna as "existencia" | "disponible"], 2)}
+                          <td
+                            key={columna}
+                            className={
+                              columna !== "existencia_actual"
+                                ? "numero"
+                                : Number(fila.existencia_actual) < 0
+                                  ? "numero texto-peligro"
+                                  : "numero numero--destacado"
+                            }
+                          >
+                            {numero(fila[columna], 2)}
                           </td>
                         ))}
                         <td className="numero">{dinero(fila.costo_promedio_instalacion)}</td>

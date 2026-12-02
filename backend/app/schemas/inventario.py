@@ -14,7 +14,15 @@ class FilaInventarioPdv(EsquemaBase):
     referencia: str | None = None
     producto: str | None = None
     unidad: str | None = None
+    #: `Cant_Existencia` sumada entre las bodegas del punto: la existencia al
+    #: último cierre acumulado en SIESA. Es la base del costo promedio.
     existencia: DecimalStr | None = None
+    #: `Cant_Salida_Sin_Conf`: salidas de los días que SIESA todavía no
+    #: acumuló. `existencia − salida_sin_confirmar = existencia_actual`.
+    salida_sin_confirmar: DecimalStr | None = None
+    #: `Existencia_Actual`: la existencia real a la hora de la foto, la misma
+    #: «Existencia actual» de la pantalla de SIESA. Puede ser negativa.
+    existencia_actual: DecimalStr | None = None
     disponible: DecimalStr | None = None
     comprometida: DecimalStr | None = None
     pendiente_entrada: DecimalStr | None = None

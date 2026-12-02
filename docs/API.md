@@ -929,7 +929,8 @@ millones con dos decimales; no acumula páginas ni presenta saldos históricos.
 ```text
 GET /inventario/pdv
   -> {columnas, filas: [{compania, punto_venta, codigo_producto, referencia, producto, unidad,
-                        existencia, disponible, comprometida, pendiente_entrada, pendiente_salida,
+                        existencia, salida_sin_confirmar, existencia_actual, disponible,
+                        comprometida, pendiente_entrada, pendiente_salida,
                         costo_promedio_instalacion, ultimo_costo_unitario, ultimo_costo_fecha,
                         datos}], total, actualizado_en}
 ```
@@ -937,7 +938,11 @@ GET /inventario/pdv
 Foto de `/ventas/inventario-pdv` que el servidor refresca cada cinco minutos
 (`actualizado_en` dice de cuándo es). SIESA entrega una fila **por bodega**;
 la respuesta consolida las bodegas de cada punto de venta: `existencia` es la
-suma, y `costo_promedio_instalacion` es `Σ Costo_Prom_Total ÷ Σ
+suma de `Cant_Existencia`, la existencia al último cierre **acumulado**;
+`salida_sin_confirmar` (`Cant_Salida_Sin_Conf`) son las salidas de los días
+que SIESA aún no acumuló, y `existencia_actual` (`Existencia_Actual`) es la
+real a la hora de la foto, la misma «Existencia actual» de la pantalla de
+SIESA; puede ser negativa. `costo_promedio_instalacion` es `Σ Costo_Prom_Total ÷ Σ
 Cant_Existencia` de las bodegas con existencia positiva, el promedio ponderado
 real del punto (las columnas crudas `Costo_Prom_Unit`/`Costo_Prom_Total` ya no
 viajan sueltas en `datos`). `ultimo_costo_unitario` cruza con el último costo

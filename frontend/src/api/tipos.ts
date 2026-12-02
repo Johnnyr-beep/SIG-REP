@@ -101,7 +101,12 @@ export interface FilaInventarioPdv {
   referencia: string | null;
   producto: string | null;
   unidad: string | null;
+  /** Existencia al último cierre acumulado en SIESA (base del costo promedio). */
   existencia: string | null;
+  /** Salidas de los días que SIESA aún no acumuló. */
+  salida_sin_confirmar: string | null;
+  /** Existencia real a la hora de la foto (`existencia − salida_sin_confirmar`); puede ser negativa. */
+  existencia_actual: string | null;
   disponible: string | null;
   comprometida: string | null;
   pendiente_entrada: string | null;
