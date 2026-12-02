@@ -41,7 +41,7 @@ reingerir el mismo día se generaría otra distinta para el mismo cliente.
 
 from __future__ import annotations
 
-from sqlalchemy import Boolean, Index, String, UniqueConstraint
+from sqlalchemy import Boolean, Index, String, UniqueConstraint, false
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.db import Base
@@ -87,6 +87,16 @@ class AgroDimension(Base, TimestampMixin):
     #: negocio puede fijarlo por catálogo cuando quiera un orden propio.
     orden: Mapped[int] = mapped_column(default=0, nullable=False)
     activo: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    #: Solo tiene sentido en `tipo = item`. `True` cuando el negocio vende el
+    #: ítem **por unidad** (vísceras completas, cabezas): SIESA le pone a
+    #: `KilosTotal` un peso nominal por unidad (23 kg por víscera de res) que no
+    #: es un kilo pesado, así que en SIGREP ese ítem aporta **cero** a la medida
+    #: Kilos y su precio y su costo se publican por unidad, sobre `CantidadInv`.
+    #: Lo administra el negocio en Parametrización; la UM que reporta SIESA en
+    #: `agro_items_siesa.unidad` es la pista, no la regla.
+    vendido_por_unidad: Mapped[bool] = mapped_column(
+        Boolean, default=False, nullable=False, server_default=false()
+    )
 
     @property
     def dimension(self) -> TipoDimension:

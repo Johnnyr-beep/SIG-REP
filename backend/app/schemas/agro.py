@@ -30,6 +30,7 @@ from __future__ import annotations
 from datetime import date, datetime
 from decimal import Decimal
 from enum import StrEnum
+from typing import Literal
 
 from pydantic import BaseModel, Field, model_validator
 
@@ -309,7 +310,16 @@ class FilaCostoAgro(EsquemaBase):
     clave: str
     nombre: str
     venta: DecimalStr
+    #: Kilos que cuentan: cero en los ítems vendidos por unidad.
     kilos: DecimalStr
+    #: `KG` o `UND`. En `UND` el ítem está marcado como vendido por unidad en
+    #: Parametrización: `cantidad` son sus unidades y **todas** las columnas
+    #: «por kilo» de esta fila (`venta_por_kilo`, `costo_por_kilo`,
+    #: `costo_inventario_kilo`, `precio_lista_kilo`, `ultimo_costo_kilo`) están
+    #: expresadas por unidad. Los agregados (centro, categoría, consolidado)
+    #: siempre van en `KG`.
+    unidad_medida: Literal["KG", "UND"] = "KG"
+    cantidad: DecimalStr = Decimal("0")
     venta_por_kilo: DecimalStr | None
     costo: DecimalStr | None
     #: `costo ÷ kilos`; `null` sin costo completo o sin kilos.
@@ -391,6 +401,29 @@ class EstadoCostosAgroSalida(EsquemaBase):
     con_costo: int
     bodegas: dict[str, str]
     lista: str
+
+
+class ItemUnidadSalida(EsquemaBase):
+    """Un ítem del catálogo y cómo lo mide SIESA, para decidir si va por unidad.
+
+    `unidad_siesa` es la UM del maestro de ítems (`agro_items_siesa`); `U`/`UN`
+    es la pista de que el ítem se mueve por unidad. `kilos_por_unidad` es lo que
+    SIESA asumió por unidad en el rango consultado (`KilosTotal ÷ CantidadInv`):
+    23 kg por víscera de res es un peso nominal, 0,8 kg por butifarra es el peso
+    del paquete. El negocio decide; `vendido_por_unidad` es la decisión.
+    """
+
+    clave: str
+    nombre: str
+    unidad_siesa: str | None = None
+    vendido_por_unidad: bool
+    unidades_vendidas: DecimalStr | None = None
+    kilos_siesa: DecimalStr | None = None
+    kilos_por_unidad: DecimalStr | None = None
+
+
+class ItemUnidadEntrada(BaseModel):
+    vendido_por_unidad: bool
 
 
 class ConciliacionAgro(EsquemaBase):

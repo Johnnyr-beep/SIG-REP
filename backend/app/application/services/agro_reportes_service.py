@@ -46,8 +46,9 @@ from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, field
 from datetime import date, timedelta
 from decimal import Decimal
+from typing import cast
 
-from sqlalchemy import ColumnElement, Select, func, select
+from sqlalchemy import ColumnElement, Select, case, func, select
 from sqlalchemy.orm import InstrumentedAttribute, Session
 
 from app.application.services.agro_calendario_service import AgroCalendarioService, DiasCentro
@@ -180,6 +181,21 @@ COLUMNA_DIMENSION: dict[TipoDimension, InstrumentedAttribute[int]] = {
 #: línea**; los otros tres importes siguen persistidos (ver `agro_venta.py`).
 COLUMNA_VENTA = AgroVentaLinea.valor_subtotal
 
+#: Los ítems que el negocio vende **por unidad** (`agro_dimensiones.vendido_por_unidad`).
+ITEMS_POR_UNIDAD = select(AgroDimension.id).where(
+    AgroDimension.tipo == TipoDimension.ITEM.value,
+    AgroDimension.vendido_por_unidad.is_(True),
+)
+
+#: **Los kilos que cuentan.** `KilosTotal` tal cual, salvo en los ítems vendidos
+#: por unidad, donde SIESA pone un peso nominal por unidad que no es un kilo
+#: pesado: ahí la línea aporta cero. Toda agregación en kilos de esta unidad
+#: pasa por aquí; la conciliación con el origen (`agro_ingesta_service`) es la
+#: única que suma `kilos_total` crudo, porque compara contra SIESA.
+KILOS_VENTA = case(
+    (AgroVentaLinea.item_id.in_(ITEMS_POR_UNIDAD), CERO), else_=AgroVentaLinea.kilos_total
+)
+
 #: Las siete columnas con las que se arma un `TotalesAgro` desde un `GROUP BY`.
 #:
 #: Las dos del medio son el indicador de costo completo: `COUNT(*)` cuenta las
@@ -190,7 +206,7 @@ COLUMNA_VENTA = AgroVentaLinea.valor_subtotal
 #: puede decir de `FILTER (WHERE ...)`.
 COLUMNAS_TOTALES = (
     func.sum(COLUMNA_VENTA),
-    func.sum(AgroVentaLinea.kilos_total),
+    func.sum(KILOS_VENTA),
     func.sum(AgroVentaLinea.cantidad_inv),
     func.sum(AgroVentaLinea.total_costo),
     func.count(),
@@ -431,7 +447,20 @@ class AgroReportesService:
         foto = costos_srv.costos_de_foto(fecha_foto) if fecha_foto is not None else {}
         inventario_por_item = AgroCostosService.agrupar_por_item(foto)
         ultimos_por_item = costos_srv.ultimos_costos()
-        kilos_centro_item: dict[int, dict[int, Decimal]] = defaultdict(dict)
+        # Ítems vendidos por unidad: su medida es `CantidadInv`, no los kilos
+        # (que aportan cero; ver `KILOS_VENTA`). Costo de inventario, precio de
+        # lista y último costo del kardex ya vienen por unidad de medida de
+        # SIESA, así que para ellos se ponderan y se multiplican por unidades.
+        por_unidad = {
+            miembro.id
+            for miembro in ctx.catalogo.values()
+            if miembro.tipo == TipoDimension.ITEM.value and miembro.vendido_por_unidad
+        }
+
+        def medida_de(item_id: int | None, totales: TotalesAgro) -> Decimal:
+            return totales.cantidad if item_id in por_unidad else totales.kilos
+
+        medida_centro_item: dict[int, dict[int, Decimal]] = defaultdict(dict)
         if foto or ultimos_por_item:
             for (centro_id, item_id), totales_ci in self._agregar(
                 ctx,
@@ -440,28 +469,29 @@ class AgroReportesService:
                     COLUMNA_DIMENSION[TipoDimension.ITEM],
                 ],
             ).items():
-                kilos_centro_item[item_id][centro_id] = totales_ci.kilos
+                medida_centro_item[item_id][centro_id] = medida_de(item_id, totales_ci)
         umbral = Decimal(str(self._settings.agro_costos_umbral_alerta))
         productos_con_costo: set[int] = set()
         productos_sin_costo: set[int] = set()
 
         def ultimo_costo(item_id: int) -> tuple[Decimal | None, date | None]:
-            """Último costo de ingreso del producto, ponderado por los kilos
-            vendidos en cada centro (o el promedio simple si no vendió kilos), y
-            la fecha de ingreso más reciente entre los centros."""
+            """Último costo de ingreso del producto, ponderado por la medida
+            vendida en cada centro (kilos, o unidades si se vende por unidad; o
+            el promedio simple si no vendió), y la fecha de ingreso más reciente
+            entre los centros."""
             por_centro = ultimos_por_item.get(item_id)
             if not por_centro:
                 return None, None
-            kilos_por_centro = kilos_centro_item.get(item_id, {})
+            medida_por_centro = medida_centro_item.get(item_id, {})
             total = CERO
             peso = CERO
             fecha_max: date | None = None
             for centro_id, registro in por_centro.items():
-                kilos = kilos_por_centro.get(centro_id, CERO)
-                if kilos <= 0:
+                medida = medida_por_centro.get(centro_id, CERO)
+                if medida <= 0:
                     continue
-                total += kilos * registro.costo_unitario
-                peso += kilos
+                total += medida * registro.costo_unitario
+                peso += medida
                 if fecha_max is None or registro.fecha > fecha_max:
                     fecha_max = registro.fecha
             if peso <= 0:
@@ -474,32 +504,34 @@ class AgroReportesService:
 
         def complemento_inventario(item_id: int, totales: TotalesAgro) -> _Inventario:
             """Costo de inventario y precio de lista del producto, ponderados por
-            los kilos vendidos en cada centro; vacío si no hay foto o costo."""
+            la medida vendida en cada centro; vacío si no hay foto o costo."""
             por_centro = inventario_por_item.get(item_id)
             if not por_centro:
                 return _Inventario()
-            kilos_por_centro = kilos_centro_item.get(item_id, {})
+            medida_por_centro = medida_centro_item.get(item_id, {})
             costo_total = CERO
             precio_total = CERO
-            kilos_costo = CERO
-            kilos_precio = CERO
+            medida_costo = CERO
+            medida_precio = CERO
             for centro_id, registro in por_centro.items():
-                kilos = kilos_por_centro.get(centro_id, CERO)
-                if kilos <= 0:
+                medida = medida_por_centro.get(centro_id, CERO)
+                if medida <= 0:
                     continue
                 if registro.tiene_costo:
-                    costo_total += kilos * registro.costo_promedio
-                    kilos_costo += kilos
+                    costo_total += medida * registro.costo_promedio
+                    medida_costo += medida
                 if registro.precio_lista is not None and registro.precio_lista > 0:
-                    precio_total += kilos * registro.precio_lista
-                    kilos_precio += kilos
-            costo_kilo = dividir(costo_total, kilos_costo)
-            precio_kilo = dividir(precio_total, kilos_precio)
+                    precio_total += medida * registro.precio_lista
+                    medida_precio += medida
+            costo_kilo = dividir(costo_total, medida_costo)
+            precio_kilo = dividir(precio_total, medida_precio)
             if costo_kilo is None:
                 productos_sin_costo.add(item_id)
             else:
                 productos_con_costo.add(item_id)
-            costo_inventario = costo_kilo * totales.kilos if costo_kilo is not None else None
+            costo_inventario = (
+                costo_kilo * medida_de(item_id, totales) if costo_kilo is not None else None
+            )
             diferencia = (
                 dividir(costo_inventario - totales.costo, totales.costo)
                 if costo_inventario is not None and totales.costo_completo and totales.costo > 0
@@ -538,14 +570,16 @@ class AgroReportesService:
                 if totales.costo_completo and totales.valor
                 else None
             )
-            venta_por_kilo_valor = dividir(totales.valor, totales.kilos)
+            venta_por_kilo_valor = dividir(totales.valor, medida_de(item_id, totales))
             venta_por_kilo = (
                 redondear_no_nulo(venta_por_kilo_valor, 2)
                 if venta_por_kilo_valor is not None
                 else None
             )
             costo_por_kilo_valor = (
-                dividir(totales.costo, totales.kilos) if totales.costo_completo else None
+                dividir(totales.costo, medida_de(item_id, totales))
+                if totales.costo_completo
+                else None
             )
             costo_por_kilo = (
                 redondear_no_nulo(costo_por_kilo_valor, 2)
@@ -563,6 +597,8 @@ class AgroReportesService:
                 nombre=nombre,
                 venta=redondear_no_nulo(totales.valor, 2) or CERO,
                 kilos=redondear_no_nulo(totales.kilos, 3) or CERO,
+                unidad_medida="UND" if item_id in por_unidad else "KG",
+                cantidad=redondear_no_nulo(totales.cantidad, 3) or CERO,
                 venta_por_kilo=venta_por_kilo,
                 costo=costo,
                 costo_por_kilo=costo_por_kilo,
@@ -1009,7 +1045,7 @@ class AgroReportesService:
                 columna,
                 AgroVentaLinea.periodo_id,
                 func.sum(COLUMNA_VENTA),
-                func.sum(AgroVentaLinea.kilos_total),
+                func.sum(KILOS_VENTA),
             )
             .where(*criterios)
             .group_by(columna, AgroVentaLinea.periodo_id)
@@ -1759,7 +1795,7 @@ class AgroReportesService:
             select(
                 *columnas,
                 func.sum(AgroVentaLinea.cantidad_inv),
-                func.sum(AgroVentaLinea.kilos_total),
+                func.sum(KILOS_VENTA),
                 func.sum(AgroVentaLinea.valor_bruto),
                 func.sum(AgroVentaLinea.valor_subtotal),
                 func.sum(AgroVentaLinea.total_neto),
@@ -2147,9 +2183,11 @@ class AgroReportesService:
 #: compañía usan exactamente los mismos pesos.
 
 
-def _columna(medida: Medida) -> InstrumentedAttribute[Decimal]:
-    """La columna que mide el reporte: el neto en pesos o los kilos."""
-    return COLUMNA_VENTA if medida is Medida.VALOR else AgroVentaLinea.kilos_total
+def _columna(medida: Medida) -> ColumnElement[Decimal]:
+    """La columna que mide el reporte: el neto en pesos o los kilos que cuentan."""
+    if medida is Medida.VALOR:
+        return cast("ColumnElement[Decimal]", COLUMNA_VENTA)
+    return cast("ColumnElement[Decimal]", KILOS_VENTA)
 
 
 def _rango_fechas(desde: date, hasta: date) -> list[date]:

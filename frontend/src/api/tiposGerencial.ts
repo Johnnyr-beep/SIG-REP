@@ -96,6 +96,8 @@ export interface AlertaGerencial {
   variacion: string | null;
   impacto: string | null;
   fecha: string | null;
+  /** En las alertas de precio: unidad de `valor` y `referencia` (`kg` o `und`). */
+  unidad?: string | null;
 }
 
 export interface AlertasGerencial {
@@ -112,6 +114,9 @@ export interface FilaRentabilidadGerencial {
   nombre: string;
   venta: string;
   kilos: string;
+  /** `KG` salvo en los items que Agropecuaria vende por unidad: ahi `cantidad` son las unidades. */
+  unidad_medida?: string;
+  cantidad?: string | null;
   margen_valor: string | null;
   margen_porcentaje: string | null;
   participacion: string | null;

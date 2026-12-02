@@ -13,6 +13,7 @@ import { useMarca } from "@/marca/ContextoMarca";
 import { Acceso } from "@/paginas/Acceso";
 import { Calendario } from "@/paginas/Calendario";
 import { CalendarioAgro } from "@/paginas/CalendarioAgro";
+import { ItemsPorUnidadAgro } from "@/paginas/ItemsPorUnidadAgro";
 import { CruceAgro } from "@/paginas/CruceAgro";
 import { CuboComercialAgro } from "@/paginas/CuboComercialAgro";
 import { IngestaAgro } from "@/paginas/IngestaAgro";
@@ -320,6 +321,7 @@ export function App() {
                 }
               />
               <Route path="calendario" element={<AccesoModulo permiso="PERMISO_AGRO_CONSULTAR_CALENDARIO"><CalendarioAgro /></AccesoModulo>} />
+              <Route path="items-por-unidad" element={<AccesoModulo permiso="PERMISO_AGRO_CONSULTAR_PRESUPUESTO"><ItemsPorUnidadAgro /></AccesoModulo>} />
               <Route path="ingesta" element={<AccesoModulo permiso="PERMISO_AGRO_CONSULTAR_INGESTA"><IngestaAgro /></AccesoModulo>} />
               <Route path="inteligencia" element={<AccesoModulo permiso="PERMISO_AGRO_CONSULTAR_INTELIGENCIA_COMERCIAL"><InteligenciaAgro /></AccesoModulo>} />
               {esAgro ? <Route path="tat" element={<AccesoModulo permiso="PERMISO_AGRO_CONSULTAR_TAT"><VentasTat /></AccesoModulo>} /> : null}

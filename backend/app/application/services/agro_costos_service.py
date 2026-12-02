@@ -35,10 +35,11 @@ from datetime import date, timedelta
 from decimal import Decimal
 from time import perf_counter
 
-from sqlalchemy import delete, func, select, tuple_
+from sqlalchemy import delete, func, or_, select, tuple_
 from sqlalchemy.orm import Session
 
 from app.core.config import Settings, obtener_settings
+from app.core.errors import ErrorNoEncontrado
 from app.core.logging import obtener_logger
 from app.infrastructure.fuentes.agro_costos import (
     DetalleItemSiesa,
@@ -55,10 +56,17 @@ from app.infrastructure.models.agro_costos import (
 )
 from app.infrastructure.models.agro_dimensiones import AgroDimension
 from app.infrastructure.models.agro_venta import AgroVentaLinea
+from app.infrastructure.models.agro_vocabulario import TipoDimension, normalizar_clave
 from app.infrastructure.models.mixins import ahora_utc
-from app.schemas.agro import EstadoCostosAgroSalida, ResultadoCapturaCostosSalida
+from app.schemas.agro import (
+    EstadoCostosAgroSalida,
+    ItemUnidadSalida,
+    ResultadoCapturaCostosSalida,
+)
 
 logger = obtener_logger(__name__)
+
+CERO = Decimal("0")
 
 #: Tipos de ítem que no tienen inventario y por tanto no se consultan.
 TIPOS_SIN_INVENTARIO = frozenset({"SERVICIOS", "IMPUESTO"})
@@ -487,3 +495,84 @@ class AgroCostosService:
         for fila in self._sesion.execute(select(AgroUltimoCostoEntrada)).scalars():
             por_item[fila.item_id][fila.centro_id] = fila
         return por_item
+
+    # ── Ítems vendidos por unidad ─────────────────────────────────────────────
+
+    def items_por_unidad(self, desde: date, hasta: date) -> list[ItemUnidadSalida]:
+        """Los ítems candidatos a venderse por unidad, con lo que dice SIESA.
+
+        Entran los que SIESA mueve en una UM distinta de kilos
+        (`agro_items_siesa.unidad`) y los que el negocio ya marcó, con sus
+        unidades y los kilos nominales que SIESA les puso entre `desde` y
+        `hasta`; el cociente es el peso por unidad que SIESA asume (23 kg por
+        víscera de res), que es lo que la pantalla deja ver para decidir.
+        """
+        ventas = {
+            int(item_id): (Decimal(str(unidades or 0)), Decimal(str(kilos or 0)))
+            for item_id, unidades, kilos in self._sesion.execute(
+                select(
+                    AgroVentaLinea.item_id,
+                    func.sum(AgroVentaLinea.cantidad_inv),
+                    func.sum(AgroVentaLinea.kilos_total),
+                )
+                .where(
+                    AgroVentaLinea.fecha >= desde,
+                    AgroVentaLinea.fecha <= hasta,
+                    AgroVentaLinea.es_impuesto.is_(False),
+                )
+                .group_by(AgroVentaLinea.item_id)
+            )
+        }
+        filas = self._sesion.execute(
+            select(AgroDimension, AgroItemSiesa.unidad)
+            .outerjoin(AgroItemSiesa, AgroItemSiesa.item_id == AgroDimension.id)
+            .where(
+                AgroDimension.tipo == TipoDimension.ITEM.value,
+                or_(
+                    AgroDimension.vendido_por_unidad.is_(True),
+                    func.upper(func.coalesce(AgroItemSiesa.unidad, "KG")).notin_(
+                        ("KG", "KGS", "KILO", "KILOS")
+                    ),
+                ),
+            )
+            .order_by(AgroDimension.nombre)
+        ).all()
+        salida: list[ItemUnidadSalida] = []
+        for item, unidad_siesa in filas:
+            unidades, kilos = ventas.get(item.id, (CERO, CERO))
+            salida.append(
+                ItemUnidadSalida(
+                    clave=item.clave,
+                    nombre=item.nombre,
+                    unidad_siesa=unidad_siesa,
+                    vendido_por_unidad=item.vendido_por_unidad,
+                    unidades_vendidas=unidades,
+                    kilos_siesa=kilos,
+                    kilos_por_unidad=(
+                        (kilos / unidades).quantize(Decimal("0.001")) if unidades else None
+                    ),
+                )
+            )
+        return salida
+
+    def marcar_por_unidad(self, clave: str, vendido_por_unidad: bool) -> ItemUnidadSalida:
+        """Activa o desactiva la venta por unidad de un ítem del catálogo."""
+        item = self._sesion.scalar(
+            select(AgroDimension).where(
+                AgroDimension.tipo == TipoDimension.ITEM.value,
+                AgroDimension.clave == normalizar_clave(TipoDimension.ITEM, clave),
+            )
+        )
+        if item is None:
+            raise ErrorNoEncontrado(f"No existe el ítem {clave!r} en el catálogo de Agropecuaria.")
+        item.vendido_por_unidad = vendido_por_unidad
+        self._sesion.flush()
+        unidad_siesa = self._sesion.scalar(
+            select(AgroItemSiesa.unidad).where(AgroItemSiesa.item_id == item.id)
+        )
+        return ItemUnidadSalida(
+            clave=item.clave,
+            nombre=item.nombre,
+            unidad_siesa=unidad_siesa,
+            vendido_por_unidad=item.vendido_por_unidad,
+        )

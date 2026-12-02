@@ -5,7 +5,7 @@ import type { FilaCostoAgro } from "@/api/tiposAgro";
 import { AvisoError, Cargando, Tarjeta, Vacio } from "@/componentes/comunes";
 import { BarraFiltrosAgro, filtrosAgroDe, useFiltros } from "@/componentes/filtros";
 import { Indicador } from "@/componentes/indicadores";
-import { dinero, fecha, porcentaje } from "@/utilidades/formato";
+import { dinero, fecha, numero, porcentaje } from "@/utilidades/formato";
 
 function normalizar(texto: string): string {
   return texto.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase("es");
@@ -113,7 +113,7 @@ function Encabezados({
       <EncabezadoOrdenable clave="nombre" numero={false} {...comun}>
         {producto ? "Producto" : "Descripción"}
       </EncabezadoOrdenable>
-      <EncabezadoOrdenable clave="kilos" {...comun}>Kilos</EncabezadoOrdenable>
+      <EncabezadoOrdenable clave="kilos" titulo="Kilos vendidos. Los ítems vendidos por unidad (Parametrización → Ítems por unidad) muestran unidades y no suman kilos" {...comun}>Kilos</EncabezadoOrdenable>
       <EncabezadoOrdenable clave="costo_por_kilo" titulo="Costo de facturación ÷ kilos" {...comun}>
         Costo kilo
       </EncabezadoOrdenable>
@@ -151,11 +151,21 @@ function Encabezados({
 }
 
 function Celdas({ fila, producto }: { fila: FilaCostoAgro; producto: boolean }) {
+  const porUnidad = fila.unidad_medida === "UND";
+  // En un ítem vendido por unidad las cifras «por kilo» son por unidad: se
+  // sufijan para que no se lean como un kilo que no existe.
+  const porMedida = (valor: string | null) =>
+    valor == null ? "—" : porUnidad ? `${dinero(valor)} /und` : dinero(valor);
   return (
     <>
-      <td className="numero">{fila.kilos}</td>
-      <td className="numero">{fila.costo_por_kilo == null ? "—" : dinero(fila.costo_por_kilo)}</td>
-      <td className="numero">{fila.venta_por_kilo == null ? "—" : dinero(fila.venta_por_kilo)}</td>
+      <td
+        className="numero"
+        title={porUnidad ? "Vendido por unidad: la cifra son unidades, no kilos" : undefined}
+      >
+        {porUnidad ? `${numero(fila.cantidad)} und` : fila.kilos}
+      </td>
+      <td className="numero">{porMedida(fila.costo_por_kilo)}</td>
+      <td className="numero">{porMedida(fila.venta_por_kilo)}</td>
       <td className="numero">{fila.costo == null ? "—" : dinero(fila.costo)}</td>
       <td className="numero">{dinero(fila.venta)}</td>
       <td className="numero">{fila.margen_valor == null ? "—" : dinero(fila.margen_valor)}</td>
@@ -166,7 +176,7 @@ function Celdas({ fila, producto }: { fila: FilaCostoAgro; producto: boolean }) 
           className="numero"
           title={fila.ultimo_costo_fecha ? `Ingresó el ${fecha(fila.ultimo_costo_fecha)}` : undefined}
         >
-          {fila.ultimo_costo_kilo == null ? "—" : dinero(fila.ultimo_costo_kilo)}
+          {porMedida(fila.ultimo_costo_kilo)}
         </td>
       ) : null}
     </>

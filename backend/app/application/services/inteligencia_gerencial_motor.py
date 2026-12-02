@@ -121,6 +121,10 @@ class ProductoGerencial:
     `costo_referencia_kilo` es el costo contra el que se juzga el precio: el
     último costo de ingreso del kardex en Agropecuaria, el costo promedio de
     facturación por kilo en Carnes. `None` si no hay referencia.
+
+    `unidad` es `kg` salvo en los ítems vendidos por unidad (Agropecuaria),
+    donde precio y costo de referencia van **por unidad** y `cantidad` son las
+    unidades vendidas; `kilos` es cero en ese caso.
     """
 
     clave: str
@@ -133,6 +137,13 @@ class ProductoGerencial:
     margen_porcentaje: Decimal | None
     costo_referencia_kilo: Decimal | None = None
     fecha_costo: date | None = None
+    unidad: str = "kg"
+    cantidad: Decimal = CERO
+
+    @property
+    def medida(self) -> Decimal:
+        """Lo vendido en la unidad del producto: kilos, o unidades."""
+        return self.cantidad if self.unidad != "kg" else self.kilos
 
 
 @dataclass(frozen=True, slots=True)
@@ -565,19 +576,20 @@ def _alertas_precio_costo(
         if precio is None or costo is None or costo <= CERO or fila.venta < venta_minima:
             continue
         margen_sobre_costo = (precio - costo) / costo
+        um = fila.unidad
         if precio < costo:
             tipo, severidad = TipoAlertaGerencial.PRECIO_BAJO_COSTO, Severidad.ALTA
             titulo = f"Se vende por debajo del {costo_referencia}"
             detalle = (
-                f"Precio {_pesos(precio)}/kg frente a un {costo_referencia} de "
-                f"{_pesos(costo)}/kg ({_pct(margen_sobre_costo)})."
+                f"Precio {_pesos(precio)}/{um} frente a un {costo_referencia} de "
+                f"{_pesos(costo)}/{um} ({_pct(margen_sobre_costo)})."
             )
         elif margen_sobre_costo < UMBRAL_CERCA_COSTO:
             tipo, severidad = TipoAlertaGerencial.PRECIO_CERCA_COSTO, Severidad.MEDIA
             titulo = "Precio al costo"
             detalle = (
-                f"Precio {_pesos(precio)}/kg deja solo {_pct(margen_sobre_costo)} sobre el "
-                f"{costo_referencia} de {_pesos(costo)}/kg."
+                f"Precio {_pesos(precio)}/{um} deja solo {_pct(margen_sobre_costo)} sobre el "
+                f"{costo_referencia} de {_pesos(costo)}/{um}."
             )
         else:
             continue
@@ -592,8 +604,9 @@ def _alertas_precio_costo(
                 valor=redondear_no_nulo(precio, 2),
                 referencia=redondear_no_nulo(costo, 2),
                 variacion=redondear_porcentaje(margen_sobre_costo),
-                impacto=redondear_no_nulo((costo - precio) * fila.kilos, 2),
+                impacto=redondear_no_nulo((costo - precio) * fila.medida, 2),
                 fecha=fila.fecha_costo,
+                unidad=um,
             )
         )
     alertas.sort(key=lambda a: (a.severidad is not Severidad.ALTA, -_d0(a.impacto)))

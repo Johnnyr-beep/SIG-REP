@@ -821,6 +821,39 @@ consultan.
 **La venta de toda la unidad es `ValorSubtotal`** (bruto − descuentos), sin
 impuesto. `TotalNeto` se conserva en la línea para conciliar.
 
+### Ítems vendidos por unidad
+
+```
+GET /agro/items-por-unidad[?desde=&hasta=]     (cualquier consulta de Agro)
+    -> [{clave, nombre, unidad_siesa, vendido_por_unidad,
+         unidades_vendidas, kilos_siesa, kilos_por_unidad}]
+PUT /agro/items-por-unidad/{clave}  {vendido_por_unidad}   (ANALISTA)
+```
+
+SIESA mueve algunos ítems en `U` (vísceras completas, cabezas, empacados) y
+aun así les pone a `KilosTotal` un peso por unidad: 23 kg por víscera de res
+es un peso nominal, 0,8 kg por butifarra es el peso del paquete. Qué cuenta
+como kilo lo decide el negocio con esta marca
+(`agro_dimensiones.vendido_por_unidad`; la migración 0026 la activa para
+`1700`, `1618` y `2413`). Un ítem marcado:
+
+- aporta **cero** a la medida Kilos en todos los reportes de Agropecuaria
+  (resumen, serie, cubo, venta diaria, costos, gerencial); la conciliación con
+  el origen sigue sumando `KilosTotal` crudo porque compara contra SIESA;
+- en `/agro/costos-margen` sale con `unidad_medida = "UND"`, `cantidad` en
+  unidades y **todas** sus columnas «por kilo» (`venta_por_kilo`,
+  `costo_por_kilo`, `costo_inventario_kilo`, `precio_lista_kilo`,
+  `ultimo_costo_kilo`) por unidad: el kardex y `detalle-item` ya vienen en la
+  UM de SIESA, así que ahí no hay conversión, y la venta y el costo de
+  facturación se dividen entre `CantidadInv`;
+- en Inteligencia gerencial, la alerta de precio habla en `/und` (`unidad`) y
+  su impacto se multiplica por unidades; la fila de rentabilidad trae
+  `unidad_medida` y `cantidad`.
+
+`GET` lista los candidatos: los que SIESA mide en una UM distinta de kilos
+según `agro_items_siesa` y los ya marcados, con las unidades y los kilos que
+SIESA les asignó en el rango (90 días por defecto) y su cociente.
+
 ### Enumerados
 
 | Parámetro | Valores literales |

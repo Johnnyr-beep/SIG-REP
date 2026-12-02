@@ -300,6 +300,8 @@ def _producto(fila: FilaCostoAgro) -> ProductoGerencial:
         margen_porcentaje=_d(fila.margen_porcentaje),
         costo_referencia_kilo=_d(fila.ultimo_costo_kilo),
         fecha_costo=fila.ultimo_costo_fecha,
+        unidad="und" if fila.unidad_medida == "UND" else "kg",
+        cantidad=_d0(fila.cantidad),
     )
 
 
@@ -309,6 +311,8 @@ def _rentabilidad(fila: FilaCostoAgro) -> FilaRentabilidad:
         nombre=fila.nombre,
         venta=fila.venta,
         kilos=fila.kilos,
+        unidad_medida=fila.unidad_medida,
+        cantidad=fila.cantidad,
         margen_valor=fila.margen_valor,
         margen_porcentaje=fila.margen_porcentaje,
     )

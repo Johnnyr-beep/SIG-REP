@@ -33,6 +33,7 @@ import type {
   EntradaPresupuestoEjecutivo,
   EntradaServicioMensual,
   EstadoCostosAgro,
+  ItemUnidadAgro,
   ResumenEjecutivoPresupuesto,
   HistorialAgro,
   MapeoMensual,
@@ -679,6 +680,35 @@ export function useCapturarCostosAgro(): UseMutationResult<
     onSuccess: () => {
       void cliente.invalidateQueries({ queryKey: clavesAgro.estadoCostos });
       void cliente.invalidateQueries({ queryKey: ["agro", "costos-margen"] });
+    },
+  });
+}
+
+// ── Ítems vendidos por unidad ─────────────────────────────────────────────────
+
+export function useItemsPorUnidadAgro(): UseQueryResult<ItemUnidadAgro[]> {
+  return useQuery({
+    queryKey: ["agro", "items-por-unidad"],
+    queryFn: () => peticion<ItemUnidadAgro[]>("/agro/items-por-unidad"),
+    staleTime: 60_000,
+  });
+}
+
+/** Marca o desmarca un ítem; invalida todo lo que agrega kilos en Agropecuaria. */
+export function useMarcarItemPorUnidadAgro(): UseMutationResult<
+  ItemUnidadAgro,
+  Error,
+  { clave: string; vendido_por_unidad: boolean }
+> {
+  const cliente = useQueryClient();
+  return useMutation({
+    mutationFn: ({ clave, vendido_por_unidad }) =>
+      peticion<ItemUnidadAgro>(`/agro/items-por-unidad/${encodeURIComponent(clave)}`, {
+        metodo: "PUT",
+        cuerpo: { vendido_por_unidad },
+      }),
+    onSuccess: () => {
+      void cliente.invalidateQueries({ queryKey: ["agro"] });
     },
   });
 }

@@ -174,6 +174,9 @@ class AlertaGerencial(EsquemaBase):
     variacion: DecimalStr | None = None
     impacto: DecimalStr | None = None
     fecha: date | None = None
+    #: En las alertas de precio: la unidad de `valor` y `referencia` (`kg`, o
+    #: `und` en los ítems que Agropecuaria vende por unidad).
+    unidad: str | None = None
 
 
 class AlertasGerencial(EsquemaBase):
@@ -196,6 +199,10 @@ class FilaRentabilidad(EsquemaBase):
     nombre: str
     venta: DecimalStr
     kilos: DecimalStr
+    #: `KG` salvo en los ítems que Agropecuaria vende por unidad: ahí `kilos`
+    #: es cero y `cantidad` son las unidades vendidas.
+    unidad_medida: str = "KG"
+    cantidad: DecimalStr | None = None
     margen_valor: DecimalStr | None = None
     margen_porcentaje: DecimalStr | None = None
     participacion: DecimalStr | None = None

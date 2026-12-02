@@ -266,7 +266,14 @@ export interface FilaCostoAgro {
   clave: string;
   nombre: string;
   venta: string;
+  /** Kilos que cuentan: cero en los ítems vendidos por unidad. */
   kilos: string;
+  /**
+   * `KG` o `UND`. En `UND` el ítem se vende por unidad: `cantidad` son sus
+   * unidades y todas las columnas «por kilo» de la fila van por unidad.
+   */
+  unidad_medida: "KG" | "UND";
+  cantidad: string;
   venta_por_kilo: string | null;
   costo: string | null;
   /** `costo ÷ kilos`; `null` sin costo completo o sin kilos. */
@@ -338,6 +345,20 @@ export interface EstadoCostosAgro {
   con_costo: number;
   bodegas: Record<string, string>;
   lista: string;
+}
+
+/** Un ítem del catálogo y cómo lo mide SIESA, para decidir si va por unidad. */
+export interface ItemUnidadAgro {
+  clave: string;
+  nombre: string;
+  /** UM del maestro de SIESA (`KG`, `U`, `UN`…); `null` si aún no se consultó. */
+  unidad_siesa: string | null;
+  vendido_por_unidad: boolean;
+  unidades_vendidas: string | null;
+  /** Kilos que SIESA asignó en el rango (nominales si el ítem va por unidad). */
+  kilos_siesa: string | null;
+  /** `kilos_siesa ÷ unidades_vendidas`: el peso por unidad que SIESA asume. */
+  kilos_por_unidad: string | null;
 }
 
 export interface ConciliacionAgro {

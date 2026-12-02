@@ -18,7 +18,7 @@ error de captura y se hace visible en lugar de repararlo por cuenta propia.
 
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, timedelta
 from enum import StrEnum
 from typing import Annotated
 
@@ -96,6 +96,8 @@ from app.schemas.agro import (
     DetalleMensualSalida,
     EstadoCostosAgroSalida,
     HistorialAgroSalida,
+    ItemUnidadEntrada,
+    ItemUnidadSalida,
     MapeoMensualEntrada,
     MapeoMensualSalida,
     MiembroDimensionSalida,
@@ -961,6 +963,55 @@ def capturar_costos_inventario(
     resultado = AgroCostosService(sesion).capturar(objetivo, desde, hasta)
     sesion.commit()
     return resultado
+
+
+# ── Ítems vendidos por unidad ─────────────────────────────────────────────────
+
+
+@router.get(
+    "/items-por-unidad",
+    response_model=list[ItemUnidadSalida],
+    summary="Ítems que SIESA mide en unidades y cuáles se tratan por unidad",
+)
+def items_por_unidad(
+    _: Annotated[
+        Usuario,
+        Depends(
+            exigir_alguna_consulta_agro(
+                PERMISO_AGRO_CONSULTAR_PRESUPUESTO,
+                PERMISO_AGRO_CONSULTAR_RESUMEN,
+                PERMISO_AGRO_CONSULTAR_REPORTES_VENTAS,
+                PERMISO_AGRO_CONSULTAR_INTELIGENCIA_GERENCIAL,
+            )
+        ),
+    ],
+    sesion: SesionDep,
+    desde: date | None = None,
+    hasta: date | None = None,
+) -> list[ItemUnidadSalida]:
+    """Candidatos: los que SIESA mueve en una UM distinta de kilos y los ya
+    marcados. Con sus unidades y kilos nominales del rango (por defecto los
+    últimos 90 días) para ver qué peso por unidad asume SIESA."""
+    fin = hasta or date.today()
+    inicio = desde or fin - timedelta(days=90)
+    if inicio > fin:
+        raise ErrorValidacion("«desde» no puede ser posterior a «hasta».")
+    return AgroCostosService(sesion).items_por_unidad(inicio, fin)
+
+
+@router.put(
+    "/items-por-unidad/{clave}",
+    response_model=ItemUnidadSalida,
+    summary="Marcar o desmarcar un ítem como vendido por unidad",
+)
+def marcar_item_por_unidad(
+    clave: str, datos: ItemUnidadEntrada, _: AnalistaDep, sesion: SesionDep
+) -> ItemUnidadSalida:
+    """Un ítem marcado aporta cero a la medida Kilos y publica precio y costo
+    por unidad en Costos y margen e Inteligencia gerencial."""
+    salida = AgroCostosService(sesion).marcar_por_unidad(clave, datos.vendido_por_unidad)
+    sesion.commit()
+    return salida
 
 
 # ── Presupuesto mensual configurable ──────────────────────────────────────────
