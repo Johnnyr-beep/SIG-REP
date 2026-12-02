@@ -244,8 +244,9 @@ SIESA todavía no les corrió el costeo (el kardex de esos días no tiene salida
 de venta). Para que el margen del mes en curso no quede en «—» varios días, la
 ingesta asigna a esas líneas un costo **estimado**: el costo unitario que SIESA
 asignó por última vez a esa referencia en ese punto (la venta acumulada más
-reciente del par en los últimos 45 días, `Σ costo ÷ Σ kilos` de ese día) o, si
-no hay, su último costo de entrada del kardex; × kilos. El snapshot de
+reciente del par en los últimos 45 días, `Σ costo ÷ Σ kilos` de ese día; un
+cero asignado por SIESA, como el de DOMICILIO, cuenta como cero) o, si no hay,
+su último costo de entrada del kardex; × kilos. El snapshot de
 `inventario-pdv` se descartó como fuente: sus existencias cercanas a cero con
 costo total sin drenar daban costos unitarios de hasta 60 veces el real. La
 línea queda con

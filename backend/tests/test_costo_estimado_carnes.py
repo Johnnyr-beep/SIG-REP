@@ -71,8 +71,9 @@ def test_el_costo_vigente_es_el_ultimo_que_siesa_asigno_al_par_y_si_no_el_ultimo
     # Propio, 1002: solo una línea sin costo → no cuenta; queda el último costo de entrada.
     dar_venta(sesion, PUNTO_PROPIO, "RES", 6, "100000", costo=None, kilos="4", referencia="1002")
     _guardar_ultimo_costo(sesion, PUNTO_PROPIO, "1002", "21000")
-    # Propio, 1003: costo cero afirmado por SIESA → no sirve para estimar.
+    # Propio, 1003: costo cero afirmado por SIESA (DOMICILIO, servicios) → se estima en cero.
     dar_venta(sesion, PUNTO_PROPIO, "RES", 6, "100000", costo="0", kilos="4", referencia="1003")
+    _guardar_ultimo_costo(sesion, PUNTO_PROPIO, "1003", "12000")  # un kardex suelto no lo pisa
     proveedor = CostoProvisionalCarnes(sesion)
     propio = id_punto_venta(sesion, PUNTO_PROPIO)
     ajeno = id_punto_venta(sesion, PUNTO_AJENO)
@@ -92,7 +93,9 @@ def test_el_costo_vigente_es_el_ultimo_que_siesa_asigno_al_par_y_si_no_el_ultimo
     assert respaldo.unitario == D("21000.00")
     assert respaldo.fuente == FUENTE_ULTIMO_COSTO
 
-    assert proveedor.costo_unitario(propio, "1003", DIA) is None
+    cero = proveedor.costo_unitario(propio, "1003", DIA)
+    assert cero is not None
+    assert cero.unitario == D("0.00") and cero.fuente == FUENTE_FACTURACION_RECIENTE
     assert proveedor.costo_unitario(propio, "9999", DIA) is None
 
 

@@ -276,9 +276,11 @@ def costos_recientes_facturacion(
 ) -> dict[tuple[int, str], Decimal]:
     """`{(punto_venta_id, referencia): costo unitario}` de la última venta costeada.
 
-    Solo cuenta el costo **de SIESA** (`costo_estimado = false`) con kilos y
-    costo positivos; por cada par se toma el día más reciente dentro de la
-    ventana y se divide el costo del día entre sus kilos.
+    Solo cuenta el costo **de SIESA** (`costo_estimado = false`) con kilos
+    positivos; por cada par se toma el día más reciente dentro de la ventana y
+    se divide el costo del día entre sus kilos. Un costo de **cero** cuenta:
+    es lo que SIESA asigna a DOMICILIO y a los servicios, y estimarlo con otra
+    fuente inventaría un costo que SIESA no va a poner.
     """
     consulta = (
         select(
@@ -302,7 +304,7 @@ def costos_recientes_facturacion(
     for punto_id, referencia, _fecha, costo, kilos in sesion.execute(consulta):
         costo = Decimal(costo or 0)
         kilos = Decimal(kilos or 0)
-        if costo <= CERO or kilos <= CERO:
+        if costo < CERO or kilos <= CERO:
             continue
         # Ordenado por fecha ascendente: la última asignación gana.
         resultado[(int(punto_id), str(referencia).strip())] = (costo / kilos).quantize(CENTAVO)
