@@ -73,6 +73,50 @@ const UNIDAD: Record<
 const millones = (valor: string) =>
   `${(Number(valor) / 1_000_000).toLocaleString("es-CO", { maximumFractionDigits: 0 })} M`;
 
+/** A qué bloque de esta misma pantalla manda cada decisión. */
+const BLOQUE_POR_AMBITO: Record<string, string> = {
+  cumplimiento: "gerencial-incumplimientos",
+  precios: "gerencial-precios",
+  rentabilidad: "gerencial-margen",
+  clientes: "gerencial-clientes",
+  frecuencia: "gerencial-frecuencia",
+};
+
+/**
+ * Enlaces a la pantalla de detalle **ya filtrada en el miembro concreto**: el
+ * producto buscado en Costos y margen, el área en el tablero de cumplimiento.
+ * Las dos unidades tienen pantallas distintas, pero los mismos destinos.
+ */
+function enlacesDe(data: RespuestaInteligenciaGerencial) {
+  const consulta = `periodo=${data.periodo}&hasta=${data.fecha_corte}`;
+  const agro = data.unidad === "agropecuaria";
+  const producto = (nombre: string) =>
+    `${agro ? "/agro/costos-margen" : "/costos"}?${consulta}&producto=${encodeURIComponent(nombre)}`;
+  const area = (fila: FilaIncumplimientoGerencial) => {
+    const parametro: Record<string, string> = {
+      centro_operacion: "centro",
+      especie: "especie",
+      tipo_comercial: "tipo_comercial",
+      punto_venta: "punto_venta",
+      grupo: "grupo",
+    };
+    const clave = parametro[fila.eje];
+    if (!clave) return null;
+    return `${agro ? "/agro" : "/cumplimiento"}?${consulta}&${clave}=${encodeURIComponent(fila.clave)}`;
+  };
+  const servicioOProducto = producto;
+  return { producto, area, servicioOProducto };
+}
+
+/** Lleva la vista al bloque y lo resalta un instante para que se vea adónde llegó. */
+function irAlBloque(id: string) {
+  const bloque = document.getElementById(id);
+  if (!bloque) return;
+  bloque.scrollIntoView({ behavior: "smooth", block: "start" });
+  bloque.classList.add("gerencial__bloque--resaltado");
+  window.setTimeout(() => bloque.classList.remove("gerencial__bloque--resaltado"), 1800);
+}
+
 /** `+12,3 %` / `−4,0 %`, con el signo explícito que pide una variación. */
 function variacion(valor: string | null | undefined): string {
   if (valor === null || valor === undefined) return "—";
@@ -91,6 +135,7 @@ function tonoVariacion(valor: string | null | undefined): "exito" | "peligro" | 
 export function ContenidoGerencial({ data }: { data: RespuestaInteligenciaGerencial }) {
   const { diagnostico, incumplimientos, alertas, pronostico, decisiones, rentabilidad } = data;
   const rotulos = UNIDAD[data.unidad];
+  const enlaces = useMemo(() => enlacesDe(data), [data]);
   const ind = diagnostico.indicadores;
   const estado = ESTADO[diagnostico.estado];
   const margenNegativo = ind.margen_porcentaje !== null && Number(ind.margen_porcentaje) < 0;
@@ -195,7 +240,7 @@ export function ContenidoGerencial({ data }: { data: RespuestaInteligenciaGerenc
 
       <Tarjeta
         titulo="¿Qué decisiones debemos tomar hoy?"
-        descripcion="Acciones deducidas de los bloques de abajo, de mayor a menor prioridad. Cada una enlaza a la pantalla donde se profundiza."
+        descripcion="Acciones deducidas de los bloques de abajo, de mayor a menor prioridad. «Ver» baja al bloque con los productos, áreas o clientes concretos; desde cada uno se abre la pantalla de detalle ya filtrada."
       >
         <ol className="gerencial__decisiones">
           {decisiones.map((decision) => (
@@ -205,11 +250,12 @@ export function ContenidoGerencial({ data }: { data: RespuestaInteligenciaGerenc
       </Tarjeta>
 
       <Tarjeta
+        id="gerencial-incumplimientos"
         titulo="¿Qué áreas incumplen sus objetivos?"
         descripcion={
           <>
             {rotulos.ejes} en amarillo o rojo frente a su ideal, ordenados por los pesos
-            que les faltan a la fecha.{" "}
+            que les faltan a la fecha. El nombre abre el tablero filtrado en esa área.{" "}
             {incumplimientos.ejes_sin_presupuesto.length > 0 ? (
               <span className="suave">
                 Sin presupuesto cargado:{" "}
@@ -220,33 +266,49 @@ export function ContenidoGerencial({ data }: { data: RespuestaInteligenciaGerenc
         }
         sinRelleno
       >
-        <Incumplimientos filas={incumplimientos.filas} />
+        <Incumplimientos filas={incumplimientos.filas} enlace={enlaces.area} />
       </Tarjeta>
 
       <section className="gerencial__alertas" aria-label="Problemas que requieren intervención">
         <Tarjeta
+          id="gerencial-precios"
           titulo={`Precio frente al ${alertas.base.costo_referencia ?? "costo"}`}
           descripcion={`Productos vendidos por debajo del ${alertas.base.costo_referencia ?? "costo"} o con menos de ${porcentaje(alertas.base.umbral_cerca_costo, 0)} sobre él. ${alertas.totales.precio_costo ?? 0} en total.`}
         >
-          <ListaAlertas alertas={alertas.precio_costo} vacio="Ningún producto se vende al costo o por debajo." />
+          <ListaAlertas
+            alertas={alertas.precio_costo}
+            vacio="Ningún producto se vende al costo o por debajo."
+            enlace={(alerta) => enlaces.producto(alerta.nombre)}
+          />
         </Tarjeta>
         <Tarjeta
+          id="gerencial-margen"
           titulo="Margen negativo"
           descripcion={`Productos que pierden dinero con el costo de facturación. ${alertas.totales.margen_negativo ?? 0} en total.`}
         >
-          <ListaAlertas alertas={alertas.margen_negativo} vacio="Ningún producto con margen negativo." />
+          <ListaAlertas
+            alertas={alertas.margen_negativo}
+            vacio="Ningún producto con margen negativo."
+            enlace={(alerta) => enlaces.producto(alerta.nombre)}
+          />
         </Tarjeta>
         <Tarjeta
+          id="gerencial-clientes"
           titulo="Clientes en riesgo"
           descripcion={`Llevan más del doble de su intervalo habitual de compra sin comprar (base ${alertas.base.periodo_base}). ${alertas.totales.clientes_en_riesgo ?? 0} en total.`}
         >
           <ListaAlertas alertas={alertas.clientes_en_riesgo} vacio="Todos los clientes compran a su ritmo habitual." />
         </Tarjeta>
         <Tarjeta
+          id="gerencial-frecuencia"
           titulo={rotulos.frecuenciaTitulo}
           descripcion={`${rotulos.frecuenciaSujeto} facturados menos del ${porcentaje(alertas.base.umbral_frecuencia, 0)} de los días habituales. ${alertas.totales.baja_frecuencia ?? 0} en total.`}
         >
-          <ListaAlertas alertas={alertas.baja_frecuencia} vacio={rotulos.frecuenciaVacio} />
+          <ListaAlertas
+            alertas={alertas.baja_frecuencia}
+            vacio={rotulos.frecuenciaVacio}
+            enlace={(alerta) => enlaces.servicioOProducto(alerta.nombre)}
+          />
         </Tarjeta>
       </section>
 
@@ -309,6 +371,7 @@ export function ContenidoGerencial({ data }: { data: RespuestaInteligenciaGerenc
 
 function Decision({ decision }: { decision: DecisionGerencial }) {
   const severidad = SEVERIDAD[decision.prioridad];
+  const bloque = BLOQUE_POR_AMBITO[decision.ambito];
   return (
     <li className="gerencial__decision">
       <Distintivo tono={severidad.tono}>{severidad.etiqueta}</Distintivo>
@@ -316,16 +379,38 @@ function Decision({ decision }: { decision: DecisionGerencial }) {
         <strong>{decision.titulo}</strong>
         <span>{decision.detalle}</span>
       </div>
-      {decision.ruta ? (
-        <Link className="boton boton--sutil boton--pequeno" to={decision.ruta}>
-          Ver
-        </Link>
-      ) : null}
+      <div className="gerencial__decision-acciones">
+        {bloque ? (
+          <button
+            type="button"
+            className="boton boton--pequeno"
+            onClick={() => irAlBloque(bloque)}
+            title="Bajar al bloque con los productos, áreas o clientes concretos"
+          >
+            Ver
+          </button>
+        ) : null}
+        {decision.ruta ? (
+          <Link
+            className="boton boton--sutil boton--pequeno"
+            to={decision.ruta}
+            title="Abrir la pantalla de detalle con este corte"
+          >
+            Pantalla
+          </Link>
+        ) : null}
+      </div>
     </li>
   );
 }
 
-function Incumplimientos({ filas }: { filas: FilaIncumplimientoGerencial[] }) {
+function Incumplimientos({
+  filas,
+  enlace,
+}: {
+  filas: FilaIncumplimientoGerencial[];
+  enlace: (fila: FilaIncumplimientoGerencial) => string | null;
+}) {
   if (filas.length === 0) {
     return <Vacio titulo="Ninguna área en amarillo o rojo" detalle="Todas las que tienen meta van al ideal o por encima." />;
   }
@@ -347,36 +432,63 @@ function Incumplimientos({ filas }: { filas: FilaIncumplimientoGerencial[] }) {
           </tr>
         </thead>
         <tbody>
-          {filas.map((fila) => (
-            <tr key={`${fila.eje}-${fila.clave}`}>
-              <td className="suave">{EJE[fila.eje] ?? fila.eje}</td>
-              <th scope="row">{fila.nombre}</th>
-              <td className="numero">{dinero(fila.venta)}</td>
-              <td className="numero">{dinero(fila.presupuesto)}</td>
-              <td className="numero">{porcentaje(fila.cumplimiento)}</td>
-              <td className="numero">{porcentaje(fila.ideal)}</td>
-              <td className="numero"><strong>{dinero(fila.faltante_a_la_fecha)}</strong></td>
-              <td className="numero">{porcentaje(fila.cumplimiento_proyectado)}</td>
-              <td className="numero">{dinero(fila.venta_diaria_requerida)}</td>
-              <td><Semaforo estado={fila.semaforo} compacto /></td>
-            </tr>
-          ))}
+          {filas.map((fila) => {
+            const destino = enlace(fila);
+            return (
+              <tr key={`${fila.eje}-${fila.clave}`}>
+                <td className="suave">{EJE[fila.eje] ?? fila.eje}</td>
+                <th scope="row">
+                  {destino ? (
+                    <Link to={destino} className="enlace" title="Abrir el tablero filtrado en esta área">
+                      {fila.nombre}
+                    </Link>
+                  ) : (
+                    fila.nombre
+                  )}
+                </th>
+                <td className="numero">{dinero(fila.venta)}</td>
+                <td className="numero">{dinero(fila.presupuesto)}</td>
+                <td className="numero">{porcentaje(fila.cumplimiento)}</td>
+                <td className="numero">{porcentaje(fila.ideal)}</td>
+                <td className="numero"><strong>{dinero(fila.faltante_a_la_fecha)}</strong></td>
+                <td className="numero">{porcentaje(fila.cumplimiento_proyectado)}</td>
+                <td className="numero">{dinero(fila.venta_diaria_requerida)}</td>
+                <td><Semaforo estado={fila.semaforo} compacto /></td>
+              </tr>
+            );
+          })}
         </tbody>
       </table>
     </div>
   );
 }
 
-function ListaAlertas({ alertas, vacio }: { alertas: AlertaGerencial[]; vacio: string }) {
+function ListaAlertas({
+  alertas,
+  vacio,
+  enlace,
+}: {
+  alertas: AlertaGerencial[];
+  vacio: string;
+  /** Pantalla de detalle filtrada en el miembro; sin enlace, el nombre va en texto. */
+  enlace?: (alerta: AlertaGerencial) => string;
+}) {
   if (alertas.length === 0) return <p className="tenue">{vacio}</p>;
   return (
     <ul className="gerencial__lista">
       {alertas.map((alerta) => {
         const severidad = SEVERIDAD[alerta.severidad];
+        const destino = enlace?.(alerta);
         return (
           <li key={`${alerta.tipo}-${alerta.clave}`} className="gerencial__alerta">
             <div className="gerencial__alerta-cabecera">
-              <strong>{alerta.nombre}</strong>
+              {destino ? (
+                <Link to={destino} className="enlace" title="Abrir en la pantalla de detalle">
+                  <strong>{alerta.nombre}</strong>
+                </Link>
+              ) : (
+                <strong>{alerta.nombre}</strong>
+              )}
               <Distintivo tono={severidad.tono}>{alerta.titulo}</Distintivo>
             </div>
             <p className="gerencial__alerta-detalle">{alerta.detalle}</p>
@@ -481,6 +593,7 @@ function TablaRentabilidad({
   filas: RankingRentabilidadGerencial["mejores"];
 }) {
   return (
+    <div className="tabla-envoltorio">
     <table className="tabla">
       <caption className="gerencial__ranking-titulo">{titulo}</caption>
       <thead>
@@ -510,5 +623,6 @@ function TablaRentabilidad({
         )}
       </tbody>
     </table>
+    </div>
   );
 }

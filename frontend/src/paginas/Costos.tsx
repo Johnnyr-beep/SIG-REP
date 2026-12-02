@@ -2,7 +2,7 @@
 
 import { useSearchParams } from "react-router-dom";
 import { MODO_EJEMPLOS } from "@/api/cliente";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useActualizarUltimoCosto, useCostos } from "@/api/consultas";
 import type { FilaCostos } from "@/api/tipos";
 import { useAuth } from "@/auth/ContextoAuth";
@@ -276,10 +276,20 @@ function EncabezadoOrdenable({
  * clic va de mayor a menor y el segundo invierte.
  */
 function TablaCostos({ titulo, etiqueta, filas, alta = false, variante }: { titulo: string; etiqueta: string; filas: FilaTabla[]; alta?: boolean; variante?: string }) {
-  const [busqueda, setBusqueda] = useState("");
+  const esProducto = variante === "productos";
+  // `?producto=` llega desde Inteligencia gerencial con el producto a revisar:
+  // la tabla de productos arranca buscándolo y se trae a la vista.
+  const [parametros] = useSearchParams();
+  const productoPedido = esProducto ? (parametros.get("producto") ?? "") : "";
+  const [busqueda, setBusqueda] = useState(productoPedido);
   const [filtroCosto, setFiltroCosto] = useState("todos");
   const [orden, setOrden] = useState<Orden>(ORDEN_INICIAL);
-  const esProducto = variante === "productos";
+  const ancla = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!productoPedido) return;
+    setBusqueda(productoPedido);
+    ancla.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }, [productoPedido]);
   const patron = busqueda.trim().normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase("es");
   const filasVisibles = ordenar(
     filas.filter((fila) => {
@@ -302,6 +312,7 @@ function TablaCostos({ titulo, etiqueta, filas, alta = false, variante }: { titu
   const comun = { orden, alOrdenar };
 
   return (
+    <div ref={ancla} style={{ scrollMarginTop: "var(--espacio-5)" }}>
     <Tarjeta titulo={titulo} sinRelleno>
       {filas.length === 0 ? (
         <Vacio titulo="Sin costo en el corte" detalle="Ninguna línea coincide con los filtros seleccionados." />
@@ -394,5 +405,6 @@ function TablaCostos({ titulo, etiqueta, filas, alta = false, variante }: { titu
         </>
       )}
     </Tarjeta>
+    </div>
   );
 }

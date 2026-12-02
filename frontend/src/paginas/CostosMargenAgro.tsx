@@ -1,4 +1,5 @@
-import { Fragment, useMemo, useState } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 
 import { useCostosMargenAgro } from "@/api/consultasAgro";
 import type { FilaCostoAgro } from "@/api/tiposAgro";
@@ -192,11 +193,21 @@ function TablaCostosAgro({
   filas: FilaCostoAgro[];
   productos?: boolean;
 }) {
-  const [busqueda, setBusqueda] = useState("");
+  // `?producto=` llega desde Inteligencia gerencial con el producto a revisar:
+  // la tabla de productos arranca buscándolo y se trae a la vista.
+  const [parametros] = useSearchParams();
+  const productoPedido = productos ? (parametros.get("producto") ?? "") : "";
+  const [busqueda, setBusqueda] = useState(productoPedido);
   const [disponibilidad, setDisponibilidad] = useState<Disponibilidad>("todos");
   const [expandida, setExpandida] = useState<string | null>(null);
   const [orden, setOrden] = useState<Orden>(ORDEN_INICIAL);
   const esCategoria = titulo === "Costo por categoría";
+  const ancla = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!productoPedido) return;
+    setBusqueda(productoPedido);
+    ancla.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }, [productoPedido]);
   const patron = normalizar(busqueda.trim());
   // La fila de detalle abarca las columnas de ESTA tabla; las de producto
   // llevan una más (último costo).
@@ -228,6 +239,7 @@ function TablaCostosAgro({
   );
 
   return (
+    <div ref={ancla} style={{ scrollMarginTop: "var(--espacio-5)" }}>
     <Tarjeta titulo={titulo} sinRelleno>
       {filas.length === 0 ? (
         <Vacio titulo="Sin costos en el corte" detalle="No hay líneas con costo en los filtros seleccionados." />
@@ -326,6 +338,7 @@ function TablaCostosAgro({
         </>
       )}
     </Tarjeta>
+    </div>
   );
 }
 

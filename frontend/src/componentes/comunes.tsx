@@ -85,6 +85,7 @@ export function Tarjeta({
   pie,
   sinRelleno,
   className,
+  id,
 }: {
   titulo?: ReactNode;
   descripcion?: ReactNode;
@@ -94,9 +95,11 @@ export function Tarjeta({
   /** Para tablas, que llegan al borde de la tarjeta. */
   sinRelleno?: boolean;
   className?: string;
+  /** Ancla para llegar a la tarjeta desde otro punto de la pantalla. */
+  id?: string;
 }) {
   return (
-    <section className={`tarjeta${className ? ` ${className}` : ""}`}>
+    <section id={id} className={`tarjeta${className ? ` ${className}` : ""}`}>
       {titulo ? (
         <header className="tarjeta__cabecera">
           <div>

@@ -988,7 +988,46 @@ textarea {
 }
 
 .gerencial__rentabilidad {
-  grid-template-columns: repeat(auto-fit, minmax(380px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 520px), 1fr));
+}
+
+/* Decisión: «Ver» baja al bloque; «Pantalla» abre el detalle. Van juntos. */
+.gerencial__decision-acciones {
+  display: flex;
+  gap: var(--espacio-2);
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+/* Resalte breve del bloque al que se llegó desde una decisión. */
+.gerencial__bloque--resaltado {
+  outline: 2px solid var(--primario);
+  outline-offset: 4px;
+  transition: outline-color 0.6s ease-out;
+  scroll-margin-top: var(--espacio-5);
+}
+
+/* Nombre que abre la pantalla de detalle filtrada en ese miembro. */
+.gerencial .enlace {
+  color: inherit;
+  text-decoration: underline;
+  text-decoration-color: color-mix(in oklab, currentColor 35%, transparent);
+  text-underline-offset: 3px;
+}
+
+.gerencial .enlace:hover,
+.gerencial .enlace:focus-visible {
+  color: var(--primario);
+  text-decoration-color: currentColor;
+}
+
+#gerencial-incumplimientos,
+#gerencial-precios,
+#gerencial-margen,
+#gerencial-clientes,
+#gerencial-frecuencia {
+  scroll-margin-top: var(--espacio-5);
 }
 
 .gerencial__lista {
@@ -1060,10 +1099,36 @@ textarea {
   display: grid;
   gap: var(--espacio-3);
   padding: var(--espacio-3) var(--espacio-4) var(--espacio-4);
+  min-width: 0;
+}
+
+/* Cada ranking cabe en su tarjeta: el nombre envuelve y las cifras no; si aun
+   así no cabe, desplaza dentro de la tarjeta y no la rompe. */
+.gerencial__ranking .tabla-envoltorio {
+  overflow-x: auto;
+  max-width: 100%;
 }
 
 .gerencial__ranking .tabla {
   font-size: 0.82rem;
+  width: 100%;
+  table-layout: fixed;
+}
+
+.gerencial__ranking .tabla th[scope="row"] {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.gerencial__ranking .tabla th.numero,
+.gerencial__ranking .tabla td.numero {
+  white-space: nowrap;
+  width: 7.5em;
+}
+
+.gerencial__ranking .tabla th.numero:last-child,
+.gerencial__ranking .tabla td.numero:last-child {
+  width: 6.5em;
 }
 
 .gerencial__ranking-titulo {
