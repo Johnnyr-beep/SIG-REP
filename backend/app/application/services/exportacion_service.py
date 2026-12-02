@@ -44,6 +44,8 @@ _ENCABEZADOS_INDICADORES = [
     "Margen %",
     "Días hábiles",
     "Días trabajados",
+    "Tickets",
+    "Ticket promedio",
 ]
 
 _FORMATO_PORCENTAJE = "0.00%"
@@ -227,6 +229,8 @@ def _fila_indicadores(hoja: Any, prefijo: list[str], fila: Any) -> None:
         fila.margen_porcentaje,
         fila.dias_habiles,
         fila.dias_trabajados,
+        fila.numero_documentos,
+        fila.ticket_promedio,
     ]
     hoja.append([*prefijo, *valores])
 

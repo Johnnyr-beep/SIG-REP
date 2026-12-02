@@ -199,8 +199,14 @@ Frontend: un solo tipo y un solo componente de fila.
 
 ```
 GET /reportes/cumplimiento?periodo=2026-08[&grupo=001]
-  -> { fecha_corte, medida, filas: [ {punto_venta, numero_empleados, ...FilaIndicadores,
-                                        categorias: [ {categoria, ...FilaIndicadores} ]} ] }
+  -> { fecha_corte, medida, consolidado: FilaIndicadores,
+       filas: [ {punto_venta, numero_empleados, ...FilaIndicadores,
+                 categorias: [ {categoria, ...FilaIndicadores} ]} ] }
+     En las filas de punto de venta y en `consolidado`, `FilaIndicadores` trae
+     además `numero_documentos` (facturas del corte, de
+     `numero_documentos_diarios`) y `ticket_promedio` (`venta ÷ facturas` en la
+     medida activa). Las categorías no tienen conteo de facturas y van en
+     `null`; con filtro de categoría se publica el conteo pero no el ticket.
 
 GET /reportes/venta-diaria?periodo=2026-08[&desde=2026-07-25&hasta=2026-08-05]
     -> ver el bloque «Venta diaria» más abajo

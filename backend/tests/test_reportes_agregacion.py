@@ -111,6 +111,65 @@ def test_tablero_suma_documentos_y_calcula_ticket_promedio(
     assert tablero.ticket_promedio == D("100000.00")
 
 
+def test_cumplimiento_publica_tickets_y_ticket_promedio_por_punto(
+    sesion: Session, estructura: None
+) -> None:
+    """Cada fila de punto lleva sus facturas y su ticket; el total las suma.
+
+    Las categorías no tienen conteo de facturas y van en `null`; con filtro de
+    categoría el conteo se conserva pero el ticket no se publica, porque sería
+    la venta de una parte entre las facturas del todo. En kilos el ticket es
+    kilos por factura.
+    """
+    dar_presupuesto(sesion, "402", "RES", "10000")
+    dar_presupuesto(sesion, "413", "RES", "10000")
+    dar_venta(sesion, "402", "RES", 1, "200000", kilos="20")
+    dar_venta(sesion, "402", "CERDO", 2, "300000", kilos="30")
+    dar_venta(sesion, "413", "RES", 1, "90000", kilos="9")
+    malambo, la93 = _ids(sesion, "402", "413")
+    sesion.add_all(
+        [
+            NumeroDocumentosDiarios(
+                punto_venta_id=malambo, fecha=date(2026, 8, 1), cantidad=2, origen="siesa"
+            ),
+            NumeroDocumentosDiarios(
+                punto_venta_id=malambo, fecha=date(2026, 8, 2), cantidad=3, origen="siesa"
+            ),
+            NumeroDocumentosDiarios(
+                punto_venta_id=la93, fecha=date(2026, 8, 1), cantidad=3, origen="siesa"
+            ),
+        ]
+    )
+    sesion.commit()
+    servicio = ReportesService(sesion)
+
+    respuesta = servicio.cumplimiento(FiltrosReporte(periodo=PERIODO, hasta=date(2026, 8, 2)))
+    por_punto = {fila.punto_venta: fila for fila in respuesta.filas}
+    assert (por_punto["402"].numero_documentos, por_punto["402"].ticket_promedio) == (
+        5,
+        D("100000.00"),
+    )
+    assert (por_punto["413"].numero_documentos, por_punto["413"].ticket_promedio) == (
+        3,
+        D("30000.00"),
+    )
+    assert por_punto["402"].categorias[0].numero_documentos is None
+    assert respuesta.consolidado.numero_documentos == 8
+    assert respuesta.consolidado.ticket_promedio == D("73750.00")  # 590.000 / 8
+
+    en_kilos = servicio.cumplimiento(
+        FiltrosReporte(periodo=PERIODO, hasta=date(2026, 8, 2), medida=Medida.KILOS)
+    )
+    assert {f.punto_venta: f.ticket_promedio for f in en_kilos.filas}["402"] == D("10.00")
+
+    por_categoria = servicio.cumplimiento(
+        FiltrosReporte(periodo=PERIODO, hasta=date(2026, 8, 2), categoria="RES")
+    )
+    fila = {f.punto_venta: f for f in por_categoria.filas}["402"]
+    assert fila.numero_documentos == 5
+    assert fila.ticket_promedio is None
+
+
 # ── §4 Dominio: ideal agregado, días exactos y crecimiento anual ──────────────
 
 

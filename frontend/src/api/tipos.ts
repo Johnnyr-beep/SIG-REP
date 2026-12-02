@@ -294,6 +294,13 @@ export interface FilaIndicadores {
   lineas_totales?: number | null;
   dias_habiles: string | null;
   dias_trabajados: string | null;
+  /**
+   * Facturas del corte y `venta ÷ facturas` en la medida activa. Solo en
+   * filas de punto de venta y sus agregados; `null` en categorías, sin
+   * facturas registradas o (el ticket) con filtro de categoría.
+   */
+  numero_documentos?: number | null;
+  ticket_promedio?: string | null;
 }
 
 /**

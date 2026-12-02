@@ -186,6 +186,10 @@ export const FORMULAS: Record<string, string> = {
   proyeccion: "proyección = (venta ÷ días trabajados) × días hábiles",
   cumplimiento_proyectado: "cumplimiento proyectado = proyección ÷ presupuesto",
   venta_diaria_promedio: "venta diaria promedio = venta ÷ días trabajados",
+  numero_documentos:
+    "tickets = facturas del punto de venta en el corte, según SIESA · sin desglose por categoría",
+  ticket_promedio:
+    "ticket promedio = venta ÷ tickets · con filtro de categoría no se publica (la venta sería de una parte y los tickets del todo)",
   venta_diaria_requerida:
     "venta diaria requerida = (presupuesto − venta) ÷ (días hábiles − días trabajados)",
   crecimiento:

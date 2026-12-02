@@ -53,6 +53,14 @@ class FilaIndicadores(EsquemaBase):
     lineas_totales: int | None = None
     dias_habiles: DecimalStr | None = None
     dias_trabajados: DecimalStr | None = None
+    #: Facturas del corte según `numero_documentos_diarios` (§4.4), solo en
+    #: filas de punto de venta y en sus agregados; las categorías no tienen
+    #: conteo de facturas y van en `null`. `ticket_promedio` es
+    #: `venta ÷ numero_documentos` en la medida activa; va en `null` con un
+    #: filtro de categoría (la venta sería de una parte y las facturas del
+    #: todo) o sin facturas registradas.
+    numero_documentos: int | None = None
+    ticket_promedio: DecimalStr | None = None
 
 
 class FilaCategoria(FilaIndicadores):

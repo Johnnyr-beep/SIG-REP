@@ -22,6 +22,7 @@ import {
   dias,
   fecha,
   humanizar,
+  numero,
   porMedida,
   porcentaje,
   puntos,
@@ -82,11 +83,25 @@ interface DefinicionColumna {
   formula?: string;
   /** La columna solo tiene sentido midiendo en pesos (margen). */
   soloValor?: boolean;
+  /** Solo se pinta cuando la tabla pide `tickets` (cumplimiento por punto). */
+  soloTickets?: boolean;
 }
 
 const COLUMNAS: DefinicionColumna[] = [
   { clave: "presupuesto", titulo: "Presupuesto" },
   { clave: "venta", titulo: "Venta" },
+  {
+    clave: "numero_documentos",
+    titulo: "Tickets",
+    formula: FORMULAS.numero_documentos,
+    soloTickets: true,
+  },
+  {
+    clave: "ticket_promedio",
+    titulo: "Ticket prom.",
+    formula: FORMULAS.ticket_promedio,
+    soloTickets: true,
+  },
   { clave: "cumplimiento", titulo: "Cumpl.", formula: FORMULAS.cumplimiento },
   { clave: "ideal", titulo: "Ideal", formula: FORMULAS.ideal },
   { clave: "brecha", titulo: "Brecha", formula: FORMULAS.brecha },
@@ -131,13 +146,16 @@ const COLUMNAS: DefinicionColumna[] = [
 export function EncabezadosIndicadores({
   medida,
   margenParcial = false,
+  tickets = false,
 }: {
   medida: Medida;
   margenParcial?: boolean;
+  /** Añade «Tickets» y «Ticket prom.» tras la venta (cumplimiento por punto). */
+  tickets?: boolean;
 }) {
   return (
     <>
-      {COLUMNAS.map((columna) => (
+      {columnasVisibles(tickets).map((columna) => (
         <th key={columna.clave} scope="col" className="numero">
           <span className="encabezado">
             <span>
@@ -146,7 +164,9 @@ export function EncabezadosIndicadores({
                 : margenParcial && columna.clave === "margen_porcentaje"
                   ? "Margen %*"
                   : columna.titulo}
-              {columna.clave === "presupuesto" || columna.clave === "venta" ? (
+              {columna.clave === "presupuesto" ||
+              columna.clave === "venta" ||
+              columna.clave === "ticket_promedio" ? (
                 <span className="encabezado__unidad">
                   {" "}
                   ({unidadDe(medida)})
@@ -175,8 +195,15 @@ export function EncabezadosIndicadores({
   );
 }
 
+/** Las columnas del bloque, con o sin las dos de tickets. */
+function columnasVisibles(tickets: boolean): DefinicionColumna[] {
+  return tickets ? COLUMNAS : COLUMNAS.filter((columna) => !columna.soloTickets);
+}
+
 /** Número de columnas que ocupa el bloque; necesario para los `colSpan`. */
-export const COLUMNAS_INDICADORES = COLUMNAS.length;
+export function columnasIndicadores(tickets = false): number {
+  return columnasVisibles(tickets).length;
+}
 
 /**
  * Las celdas de una fila de indicadores.
@@ -189,15 +216,25 @@ export function CeldasIndicadores({
   fila,
   medida,
   margenParcial = false,
+  tickets = false,
 }: {
   fila: FilaIndicadores;
   medida: Medida;
   margenParcial?: boolean;
+  tickets?: boolean;
 }) {
   return (
     <>
       <td className="numero">{porMedida(fila.presupuesto, medida)}</td>
       <td className="numero">{porMedida(fila.venta, medida)}</td>
+      {tickets ? (
+        <>
+          <td className="numero">
+            {fila.numero_documentos == null ? SIN_DATO : numero(String(fila.numero_documentos))}
+          </td>
+          <td className="numero">{porMedida(fila.ticket_promedio ?? null, medida)}</td>
+        </>
+      ) : null}
       <td className="numero numero--destacado">
         {porcentaje(fila.cumplimiento)}
       </td>

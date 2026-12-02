@@ -16,7 +16,7 @@ import { useAuth } from "@/auth/ContextoAuth";
 import { AvisoError, Cargando, Tarjeta, Vacio } from "@/componentes/comunes";
 import { BarraFiltros, useFiltros } from "@/componentes/filtros";
 import {
-  COLUMNAS_INDICADORES,
+  columnasIndicadores,
   CeldasIndicadores,
   EncabezadosIndicadores,
   PieCalculo,
@@ -124,7 +124,7 @@ export function Cumplimiento() {
                       Punto de venta
                     </th>
                     <th scope="col" className="numero">Empleados</th>
-                    <EncabezadosIndicadores medida={medida} margenParcial />
+                    <EncabezadosIndicadores medida={medida} margenParcial tickets />
                   </tr>
                 </thead>
                 <tbody>
@@ -152,7 +152,7 @@ export function Cumplimiento() {
                         ? String(filas.reduce((total, fila) => total + (fila.numero_empleados ?? 0), 0))
                         : "—"}
                     </td>
-                    <CeldasIndicadores fila={data.consolidado} medida={medida} margenParcial />
+                    <CeldasIndicadores fila={data.consolidado} medida={medida} margenParcial tickets />
                   </tr>
                 </tfoot>
               </table>
@@ -274,7 +274,7 @@ function FilaPdv({
           )}
         </th>
         <td className="numero">{fila.numero_empleados ?? "—"}</td>
-        <CeldasIndicadores fila={fila} medida={medida} margenParcial />
+        <CeldasIndicadores fila={fila} medida={medida} margenParcial tickets />
       </tr>
 
       {desplegada
@@ -289,7 +289,7 @@ function FilaPdv({
                 </span>
               </th>
               <td />
-              <CeldasIndicadores fila={categoria} medida={medida} margenParcial />
+              <CeldasIndicadores fila={categoria} medida={medida} margenParcial tickets />
             </tr>
           ))
         : null}
@@ -298,7 +298,7 @@ function FilaPdv({
         <tr className="fila-hija">
           <td
             className="columna-ancla columna-ancla--hija"
-            colSpan={COLUMNAS_INDICADORES + 2}
+            colSpan={columnasIndicadores(true) + 2}
           >
             <span className="tenue">
               Este punto de venta no tiene desglose por categoría.

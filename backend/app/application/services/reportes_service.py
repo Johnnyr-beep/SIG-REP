@@ -757,9 +757,13 @@ class ReportesService:
         """La tabla del Excel, viva: un punto por fila, expandible a categorías."""
         ctx = self._construir_contexto(filtros)
         margenes_parciales = self._margenes_parciales_por_celda(ctx)
+        documentos = self._documentos_por_punto(ctx)
         puntos_consolidado = list(ctx.puntos)
         consolidado = self._fila_agregada(ctx, puntos_consolidado).model_copy(
-            update=self._campos_margen_parcial(ctx, puntos_consolidado, margenes_parciales)
+            update={
+                **self._campos_margen_parcial(ctx, puntos_consolidado, margenes_parciales),
+                **self._campos_tickets(ctx, puntos_consolidado, documentos),
+            }
         )
 
         filas: list[FilaPuntoVenta] = []
@@ -786,7 +790,10 @@ class ReportesService:
                     categorias=categorias,
                     **base.model_dump(),
                 ).model_copy(
-                    update=self._campos_margen_parcial(ctx, [punto.id], margenes_parciales)
+                    update={
+                        **self._campos_margen_parcial(ctx, [punto.id], margenes_parciales),
+                        **self._campos_tickets(ctx, [punto.id], documentos),
+                    }
                 )
             )
 
@@ -799,6 +806,41 @@ class ReportesService:
             sin_presupuesto=self._filas_sin_presupuesto(ctx),
             parametros_calculo=self._parametros(ctx, consolidado),
         )
+
+    def _documentos_por_punto(self, ctx: _Contexto) -> dict[int, int]:
+        """Facturas del corte por punto de venta, de `numero_documentos_diarios`."""
+        rango = RangoDiario(
+            desde=ctx.periodo.primer_dia, hasta=ctx.fecha_corte, periodos=(ctx.periodo.codigo,)
+        )
+        return {
+            punto_id: sum(cantidad for cantidad in por_dia.values() if cantidad is not None)
+            for punto_id, por_dia in self._documentos_por_dia(ctx, rango).items()
+        }
+
+    @staticmethod
+    def _campos_tickets(
+        ctx: _Contexto, puntos_ids: list[int], documentos: dict[int, int]
+    ) -> dict[str, Decimal | int | None]:
+        """`numero_documentos` y `ticket_promedio` de un punto o de un agregado.
+
+        El conteo de facturas no tiene categoría, así que con un filtro de
+        categoría el ticket promedio dividiría la venta de una parte entre las
+        facturas del todo: se publica el conteo y el ticket va en `null`.
+        """
+        total = sum(documentos.get(punto_id, 0) for punto_id in puntos_ids)
+        if total <= 0:
+            return {"numero_documentos": None, "ticket_promedio": None}
+        venta = CERO
+        ids = set(puntos_ids)
+        for (punto_id, _categoria), totales in ctx.venta.items():
+            if punto_id in ids:
+                venta += totales.medida(ctx.medida)
+        return {
+            "numero_documentos": total,
+            "ticket_promedio": (
+                redondear_no_nulo(venta / Decimal(total), 2) if ctx.categoria_id is None else None
+            ),
+        }
 
     def _margenes_parciales_por_celda(
         self, ctx: _Contexto
