@@ -16,8 +16,10 @@ recapturar un mes viejo no retroceda el costo vigente.
 
 from __future__ import annotations
 
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass
 from datetime import date, datetime, timedelta
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 
 from sqlalchemy import distinct, func, select
 from sqlalchemy.orm import Session
@@ -30,6 +32,7 @@ from app.infrastructure.fuentes.agro_costos import (
     MovimientoInventario,
 )
 from app.infrastructure.fuentes.agropecuaria import ConfiguracionAgro
+from app.infrastructure.fuentes.inventario_siesa import InventarioPdvCrudo
 from app.infrastructure.models.mixins import ahora_utc
 from app.infrastructure.models.organizacion import PuntoVenta
 from app.infrastructure.models.ultimo_costo import UltimoCostoEntrada
@@ -194,3 +197,163 @@ class UltimoCostoCarnesService:
             (fila.punto_venta_id, fila.referencia): fila
             for fila in self._sesion.execute(select(UltimoCostoEntrada)).scalars()
         }
+
+
+# ── Costo estimado para documentos sin acumular ───────────────────────────────
+
+#: De dónde salió el costo estimado de una línea.
+FUENTE_PROMEDIO_INVENTARIO = "promedio_inventario"
+FUENTE_ULTIMO_COSTO = "ultimo_costo"
+
+CERO = Decimal(0)
+CENTAVO = Decimal("0.01")
+
+
+def _codigo_pdv_inventario(valor: str | None) -> str | None:
+    """`CO_Codigo` del inventario al `codigo_co` del catálogo (`40501` → `405`)."""
+    if valor is None or not valor.strip():
+        return None
+    limpio = valor.strip()
+    if limpio.isdecimal():
+        if len(limpio) == 5:
+            limpio = limpio[:3]
+        return str(int(limpio)).zfill(3)
+    return limpio.upper()
+
+
+def _decimal_inventario(valor: str | None) -> Decimal | None:
+    if valor is None or not valor.strip():
+        return None
+    try:
+        return Decimal(valor.strip().replace(",", "."))
+    except InvalidOperation:
+        return None
+
+
+def _columna(columnas: Sequence[str], *alias: str) -> str | None:
+    claves = {a.replace("_", "").lower() for a in alias}
+    return next((c for c in columnas if c.strip().replace("_", "").lower() in claves), None)
+
+
+@dataclass(frozen=True, slots=True)
+class CostoEstimado:
+    """Costo unitario estimado y la fuente de la que salió."""
+
+    unitario: Decimal
+    fuente: str
+
+
+class CostoProvisionalCarnes:
+    """Costo unitario vigente por `(punto de venta, referencia)` para estimar.
+
+    Es lo que SIESA aplicará cuando acumule el documento: el **costo promedio
+    del ítem en la instalación**, que `inventario-pdv` entrega por bodega y
+    aquí se pondera por punto (`Σ Costo_Prom_Total ÷ Σ Cant_Existencia` de las
+    bodegas con existencia y costo). Si el punto no tiene existencia costeada
+    del ítem, se usa el **último costo de entrada** del kardex guardado en
+    `ultimo_costo_entrada`. Si tampoco hay, no se estima: la línea queda sin
+    costo, como hasta ahora.
+
+    Todo se carga una sola vez, en la primera consulta: una corrida de un día
+    pregunta por dos mil líneas y el inventario tiene decenas de miles de
+    filas. Si el inventario no se puede leer, se registra y se sigue solo con
+    el último costo; la ingesta no se cae por una estimación.
+    """
+
+    def __init__(
+        self,
+        sesion: Session,
+        inventario: Callable[[], InventarioPdvCrudo] | None = None,
+    ) -> None:
+        self._sesion = sesion
+        self._inventario = inventario
+        self._promedios: dict[tuple[int, str], Decimal] | None = None
+        self._ultimos: dict[tuple[int, str], Decimal] | None = None
+
+    def costo_unitario(self, punto_venta_id: int, referencia: str) -> CostoEstimado | None:
+        clave = (punto_venta_id, referencia.strip())
+        promedio = self._promedios_inventario().get(clave)
+        if promedio is not None:
+            return CostoEstimado(unitario=promedio, fuente=FUENTE_PROMEDIO_INVENTARIO)
+        ultimo = self._ultimos_costos().get(clave)
+        if ultimo is not None:
+            return CostoEstimado(unitario=ultimo, fuente=FUENTE_ULTIMO_COSTO)
+        return None
+
+    def _ultimos_costos(self) -> dict[tuple[int, str], Decimal]:
+        if self._ultimos is None:
+            self._ultimos = {
+                clave: Decimal(fila.costo_unitario)
+                for clave, fila in UltimoCostoCarnesService(self._sesion).ultimos_costos().items()
+                if fila.costo_unitario > 0
+            }
+        return self._ultimos
+
+    def _promedios_inventario(self) -> dict[tuple[int, str], Decimal]:
+        if self._promedios is not None:
+            return self._promedios
+        self._promedios = {}
+        if self._inventario is None:
+            return self._promedios
+        try:
+            inventario = self._inventario()
+        except Exception:
+            logger.exception("costo_estimado_inventario_no_disponible")
+            return self._promedios
+        self._promedios = promedios_por_punto(inventario, self._puntos_por_codigo())
+        return self._promedios
+
+    def _puntos_por_codigo(self) -> dict[str, int]:
+        return {
+            str(codigo): int(punto_id)
+            for punto_id, codigo in self._sesion.execute(
+                select(PuntoVenta.id, PuntoVenta.codigo_co)
+            )
+        }
+
+
+def promedios_por_punto(
+    inventario: InventarioPdvCrudo, puntos_por_codigo: Mapping[str, int]
+) -> dict[tuple[int, str], Decimal]:
+    """`{(punto_venta_id, referencia): costo promedio unitario}` del snapshot.
+
+    Pondera las bodegas del punto por existencia; las filas sin existencia
+    positiva o sin costo positivo no aportan (una existencia negativa con
+    costo negativo es un descuadre de SIESA, no un costo).
+    """
+    columnas = inventario.columnas
+    col_co = _columna(columnas, "co_codigo", "codigo_co", "id_co")
+    col_ref = _columna(columnas, "item_referencia", "referencia")
+    col_existencia = _columna(columnas, "cant_existencia", "existencia")
+    col_costo_total = _columna(columnas, "costo_prom_total", "costo_promedio_total")
+    col_costo_unit = _columna(columnas, "costo_prom_unit", "costo_promedio_unit")
+    if col_co is None or col_ref is None or col_existencia is None:
+        logger.warning("costo_estimado_inventario_sin_columnas", columnas=list(columnas))
+        return {}
+
+    sumas: dict[tuple[int, str], tuple[Decimal, Decimal]] = {}
+    for fila in inventario.filas:
+        codigo = _codigo_pdv_inventario(fila.get(col_co))
+        punto_id = puntos_por_codigo.get(codigo or "")
+        referencia = (fila.get(col_ref) or "").strip()
+        if punto_id is None or not referencia:
+            continue
+        existencia = _decimal_inventario(fila.get(col_existencia))
+        if existencia is None or existencia <= 0:
+            continue
+        costo_total = _decimal_inventario(fila.get(col_costo_total)) if col_costo_total else None
+        if costo_total is None and col_costo_unit:
+            unitario = _decimal_inventario(fila.get(col_costo_unit))
+            costo_total = unitario * existencia if unitario is not None else None
+        if costo_total is None or costo_total <= 0:
+            continue
+        costo_acumulado, existencia_acumulada = sumas.get((punto_id, referencia), (CERO, CERO))
+        sumas[(punto_id, referencia)] = (
+            costo_acumulado + costo_total,
+            existencia_acumulada + existencia,
+        )
+    return {
+        clave: (costo / existencia).quantize(CENTAVO)
+        for clave, (costo, existencia) in sumas.items()
+        if existencia > 0
+    }

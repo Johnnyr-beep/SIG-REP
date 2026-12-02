@@ -217,6 +217,7 @@ GET /reportes/costos?periodo=2026-11[&grupo=&punto_venta=&categoria=]
        ultimo_costo_actualizado_en, parametros_calculo }
      cada fila: venta, kilos, venta_por_kilo, costo, costo_por_kilo, costo_porcentaje,
                 margen_valor, margen_porcentaje, cobertura_costo,
+                lineas, lineas_con_costo, lineas_costo_estimado,
                 ultimo_costo_kilo, ultimo_costo_fecha, ultimo_costo_cobertura
 
 GET  /reportes/costos/ultimo-costo/estado      -> {actualizado_en, registros, referencias, ...}
@@ -236,6 +237,20 @@ categoría y consolidado, por los kilos de cada producto; `ultimo_costo_cobertur
 dice qué fracción de los kilos lo respalda. Se actualiza solo al terminar cada
 corrida de `POST /ingesta/ejecutar` en Carnes y a mano con el `POST` de arriba.
 `costo_por_kilo` es `costo ÷ kilos`, solo con costo completo.
+
+**Costo estimado de las ventas sin acumular (Carnes).** `costos-razon-social`
+entrega `PrecioCosto = 0` en el 100 % de las filas con `Origen = SIN ACUMULAR`:
+SIESA todavía no les corrió el costeo (el kardex de esos días no tiene salidas
+de venta). Para que el margen del mes en curso no quede en «—» varios días, la
+ingesta asigna a esas líneas un costo **estimado**: el costo promedio vigente
+del ítem en el punto según `inventario-pdv` (`Σ Costo_Prom_Total ÷ Σ
+Cant_Existencia` de las bodegas del punto con existencia y costo) o, si no hay,
+su último costo de entrada del kardex; × kilos. La línea queda con
+`costo_estimado = true`, su `margen_siesa` se descarta y la corrida lo cuenta en
+`mensaje`. Las líneas acumuladas sin costo y las pendientes sin con qué estimar
+siguen en `NULL` (§4.4). `lineas_costo_estimado` dice cuántas líneas de cada
+fila del reporte llevan costo estimado; al reingerir el día ya acumulado entra
+el costo real de SIESA y vuelven a cero.
 
 `semaforo`: `VERDE` | `AMARILLO` | `ROJO` | `SIN_PRESUPUESTO`.
 

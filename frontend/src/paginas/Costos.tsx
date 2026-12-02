@@ -58,6 +58,15 @@ function CostosMargen() {
     ? null
     : Number(data.consolidado.cobertura_costo);
   const costoEsParcial = coberturaConsolidada != null && coberturaConsolidada < 1;
+  const estimadas = data?.consolidado.lineas_costo_estimado ?? 0;
+  const fraccionEstimada =
+    data && data.consolidado.lineas > 0 ? estimadas / data.consolidado.lineas : 0;
+  const notaCosto = [
+    costoEsParcial ? `${porcentaje(data?.consolidado.cobertura_costo)} de líneas con costo` : null,
+    estimadas > 0 ? `${porcentaje(String(fraccionEstimada))} con costo estimado` : null,
+  ]
+    .filter(Boolean)
+    .join(" · ");
   const tonoMargen =
     data?.consolidado.margen_porcentaje == null
       ? undefined
@@ -85,6 +94,13 @@ function CostosMargen() {
               <>
                 Venta y costo acumulados al {fecha(data.fecha_corte)}. El margen solo se publica con
                 costo completo.{" "}
+                {estimadas > 0 ? (
+                  <>
+                    {numero(String(estimadas))} líneas son ventas que SIESA aún no acumuló: su
+                    costo es el promedio vigente del producto en el punto y se reemplaza por el
+                    real al reingerir el día.{" "}
+                  </>
+                ) : null}
                 {data.ultimo_costo_actualizado_en ? (
                   <>
                     Último costo del kardex actualizado el{" "}
@@ -123,7 +139,7 @@ function CostosMargen() {
               <Indicador
                 etiqueta={costoEsParcial ? "Costo parcial acumulado" : "Costo acumulado"}
                 valor={dinero(data.consolidado.costo)}
-                nota={costoEsParcial ? `${porcentaje(data.consolidado.cobertura_costo)} de líneas con costo` : undefined}
+                nota={notaCosto || undefined}
                 tono="aviso"
               />
               <Indicador
@@ -341,17 +357,24 @@ function TablaCostos({ titulo, etiqueta, filas, alta = false, variante }: { titu
                     </EncabezadoOrdenable>
                   </tr>
                 </thead>
-                <tbody>{filasVisibles.map((fila) => (
+                <tbody>{filasVisibles.map((fila) => {
+                  const cobertura = fila.cobertura_costo == null ? null : `Cobertura: ${porcentaje(fila.cobertura_costo)}`;
+                  const estimado =
+                    fila.lineas_costo_estimado > 0
+                      ? `${numero(String(fila.lineas_costo_estimado))} de ${numero(String(fila.lineas))} líneas con costo estimado (venta sin acumular en SIESA)`
+                      : null;
+                  const tituloCosto = [cobertura, estimado].filter(Boolean).join(" · ") || undefined;
+                  return (
                   <tr key={fila.nombre}>
                     <th scope="row" title={fila.nombre}>{fila.nombre}</th>
                     <td className="numero">{numero(fila.kilos)}</td>
-                    <td className="numero">{dinero(fila.costo_por_kilo)}</td>
+                    <td className="numero" title={estimado ?? undefined}>{dinero(fila.costo_por_kilo)}</td>
                     <td className="numero">{dinero(fila.venta_por_kilo)}</td>
-                    <td className="numero" title={fila.cobertura_costo == null ? undefined : `Cobertura: ${porcentaje(fila.cobertura_costo)}`}>{dinero(fila.costo)}</td>
+                    <td className="numero" title={tituloCosto}>{estimado ? "≈ " : ""}{dinero(fila.costo)}</td>
                     <td className="numero">{dinero(fila.venta)}</td>
-                    <td className="numero" title={fila.cobertura_costo == null ? undefined : `Cobertura: ${porcentaje(fila.cobertura_costo)}`}>{dinero(fila.margen_valor)}</td>
-                    <td className="numero" title={fila.cobertura_costo == null ? undefined : `Cobertura: ${porcentaje(fila.cobertura_costo)}`}>{porcentaje(fila.costo_porcentaje)}</td>
-                    <td className="numero" title={fila.cobertura_costo == null ? undefined : `Cobertura: ${porcentaje(fila.cobertura_costo)}`}>{porcentaje(fila.margen_porcentaje)}</td>
+                    <td className="numero" title={tituloCosto}>{dinero(fila.margen_valor)}</td>
+                    <td className="numero" title={tituloCosto}>{porcentaje(fila.costo_porcentaje)}</td>
+                    <td className="numero" title={tituloCosto}>{porcentaje(fila.margen_porcentaje)}</td>
                     <td
                       className="numero"
                       title={
@@ -363,7 +386,8 @@ function TablaCostos({ titulo, etiqueta, filas, alta = false, variante }: { titu
                       {dinero(fila.ultimo_costo_kilo)}
                     </td>
                   </tr>
-                ))}</tbody>
+                  );
+                })}</tbody>
               </table>
             </div>
           )}

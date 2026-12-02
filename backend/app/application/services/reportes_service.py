@@ -162,6 +162,11 @@ class Totales:
     costo: Decimal = CERO
     lineas: int = 0
     lineas_con_costo: int = 0
+    #: Cuántas de las líneas con costo lo tienen **estimado**: documentos sin
+    #: acumular en SIESA a los que la ingesta les puso el costo promedio
+    #: vigente del ítem. Cuentan como costo para el margen, pero se publican
+    #: aparte para que se sepa qué parte es provisional.
+    lineas_costo_estimado: int = 0
     #: ¿Traen costo **todas** las líneas que se sumaron aquí?
     #:
     #: `SUM(costo_promedio)` ignora los nulos en silencio, así que la suma sola
@@ -179,21 +184,23 @@ class Totales:
         self.costo += otro.costo
         self.lineas += otro.lineas
         self.lineas_con_costo += otro.lineas_con_costo
+        self.lineas_costo_estimado += otro.lineas_costo_estimado
         self.costo_completo = self.costo_completo and otro.costo_completo
 
     def medida(self, medida: Medida) -> Decimal:
         return self.valor if medida is Medida.VALOR else self.kilos
 
 
-#: Las cinco columnas con las que se arma un `Totales` desde un `GROUP BY` sobre
+#: Las columnas con las que se arma un `Totales` desde un `GROUP BY` sobre
 #: `venta_lineas`.
 #:
-#: Las dos últimas son el indicador de costo completo: `COUNT(*)` cuenta las
-#: líneas del grupo y `COUNT(costo_promedio)` **no cuenta los nulos**, así que
-#: son iguales si y solo si todas las líneas traen costo. Se resuelve en la base
-#: y en la misma pasada —una consulta aparte para preguntarlo sería otro barrido
-#: de la tabla caliente— y funciona igual en PostgreSQL, SQL Server y SQLite,
-#: que es más de lo que se puede decir de `FILTER (WHERE ...)`.
+#: `COUNT(*)` y `COUNT(costo_promedio)` son el indicador de costo completo:
+#: `COUNT(costo_promedio)` **no cuenta los nulos**, así que son iguales si y
+#: solo si todas las líneas traen costo. La última suma las líneas con costo
+#: estimado. Se resuelve en la base y en la misma pasada —una consulta aparte
+#: para preguntarlo sería otro barrido de la tabla caliente— y funciona igual
+#: en PostgreSQL, SQL Server y SQLite, que es más de lo que se puede decir de
+#: `FILTER (WHERE ...)`.
 COLUMNAS_TOTALES = (
     func.sum(VentaLinea.valor_subtotal),
     func.sum(case((VentaLinea.costo_promedio.is_not(None), VentaLinea.valor_subtotal), else_=CERO)),
@@ -201,6 +208,7 @@ COLUMNAS_TOTALES = (
     func.sum(VentaLinea.costo_promedio),
     func.count(),
     func.count(VentaLinea.costo_promedio),
+    func.sum(case((VentaLinea.costo_estimado.is_(True), 1), else_=0)),
 )
 
 
@@ -211,6 +219,7 @@ def _totales_de(
     costo: Decimal | None,
     lineas: int | None,
     lineas_con_costo: int | None,
+    lineas_costo_estimado: int | None = None,
 ) -> Totales:
     """Una fila de `COLUMNAS_TOTALES` a `Totales`."""
     return Totales(
@@ -220,6 +229,7 @@ def _totales_de(
         costo=Decimal(costo or 0),
         lineas=lineas or 0,
         lineas_con_costo=lineas_con_costo or 0,
+        lineas_costo_estimado=int(lineas_costo_estimado or 0),
         costo_completo=(lineas or 0) == (lineas_con_costo or 0),
     )
 
@@ -999,6 +1009,7 @@ class ReportesService:
             cobertura_costo=redondear_porcentaje(cobertura),
             lineas=totales.lineas,
             lineas_con_costo=totales.lineas_con_costo,
+            lineas_costo_estimado=totales.lineas_costo_estimado,
             ultimo_costo_kilo=redondear(ultimo.costo_kilo, 2) if ultimo else None,
             ultimo_costo_fecha=ultimo.fecha if ultimo else None,
             ultimo_costo_cobertura=redondear_porcentaje(ultimo.cobertura) if ultimo else None,
@@ -1053,22 +1064,7 @@ class ReportesService:
             consulta = consulta.where(VentaLinea.categoria_id == ctx.categoria_id)
 
         filas = self._sesion.execute(consulta)
-        return {
-            referencia: (
-                nombre,
-                _totales_de(valor, valor_con_costo, kilos, costo, lineas, con_costo),
-            )
-            for (
-                referencia,
-                nombre,
-                valor,
-                valor_con_costo,
-                kilos,
-                costo,
-                lineas,
-                con_costo,
-            ) in filas
-        }
+        return {referencia: (nombre, _totales_de(*resto)) for referencia, nombre, *resto in filas}
 
     # ── Venta diaria ──────────────────────────────────────────────────────────
 
@@ -1328,17 +1324,8 @@ class ReportesService:
         )
 
         filas: list[FilaClientes] = []
-        for (
-            valor_clave,
-            valor_nombre,
-            venta,
-            valor_con_costo,
-            kilos,
-            costo,
-            lineas,
-            con_costo,
-        ) in crudas:
-            totales = _totales_de(venta, valor_con_costo, kilos, costo, lineas, con_costo)
+        for valor_clave, valor_nombre, *resto in crudas:
+            totales = _totales_de(*resto)
             filas.append(
                 FilaClientes(
                     clave=str(valor_clave) if valor_clave is not None else "SIN DATO",
@@ -1497,19 +1484,7 @@ class ReportesService:
             consulta = consulta.where(VentaLinea.categoria_id == categoria_id)
 
         filas = self._sesion.execute(consulta)
-        return {
-            (punto_id, cat_id): _totales_de(valor, valor_con_costo, kilos, costo, lineas, con_costo)
-            for (
-                punto_id,
-                cat_id,
-                valor,
-                valor_con_costo,
-                kilos,
-                costo,
-                lineas,
-                con_costo,
-            ) in filas
-        }
+        return {(punto_id, cat_id): _totales_de(*resto) for punto_id, cat_id, *resto in filas}
 
     def _agregar_presupuesto(
         self, periodo: Periodo, ctx: _Contexto, categoria_id: int | None
@@ -1569,18 +1544,7 @@ class ReportesService:
         if ctx.categoria_id is not None:
             consulta = consulta.where(VentaLinea.categoria_id == ctx.categoria_id)
         filas = self._sesion.execute(consulta)
-        return {
-            punto_id: _totales_de(valor, valor_con_costo, kilos, costo, lineas, con_costo)
-            for (
-                punto_id,
-                valor,
-                valor_con_costo,
-                kilos,
-                costo,
-                lineas,
-                con_costo,
-            ) in filas
-        }
+        return {punto_id: _totales_de(*resto) for punto_id, *resto in filas}
 
     def _aplicar_filtro_puntos(self, consulta: Select, ctx: _Contexto) -> Select:  # type: ignore[type-arg]
         """Restringe la consulta a los puntos visibles del contexto."""

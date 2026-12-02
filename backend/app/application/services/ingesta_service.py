@@ -41,12 +41,14 @@ from __future__ import annotations
 from collections.abc import Iterable
 from dataclasses import dataclass, field
 from datetime import date
+from decimal import Decimal
 from time import perf_counter
 
 from sqlalchemy import delete, insert, select
 from sqlalchemy.orm import Session
 
 from app.application.services.bitacora_ingesta import BitacoraIngesta
+from app.application.services.costos_carnes_service import CostoProvisionalCarnes
 from app.application.services.documentos_diarios_service import sincronizar_documentos_diarios
 from app.application.services.periodos import obtener_o_crear_periodo
 from app.core.config import obtener_settings
@@ -79,6 +81,7 @@ from app.infrastructure.models.ingesta import CorridaIngesta, RechazoIngesta
 from app.infrastructure.models.organizacion import PuntoVenta
 from app.infrastructure.models.usuario import Usuario
 from app.infrastructure.models.venta import Cliente, VentaLinea
+from app.infrastructure.precalentador_inventario import obtener_inventario_pdv
 from app.schemas.ingesta import CorridaSalida, RechazoSalida
 
 logger = obtener_logger(__name__)
@@ -163,6 +166,8 @@ class _ResumenCarga:
     desde: date | None = None
     hasta: date | None = None
     clientes: int = 0
+    #: Líneas sin costo en el origen a las que se les asignó uno estimado.
+    estimadas: int = 0
 
     def registrar_fecha(self, fecha: date) -> None:
         if self.desde is None or fecha < self.desde:
@@ -223,10 +228,25 @@ class _Catalogo:
 class IngestaService:
     """Carga de venta y lectura de la bitácora de ingesta."""
 
-    def __init__(self, sesion: Session, unidad: str = "carnes") -> None:
+    def __init__(
+        self,
+        sesion: Session,
+        unidad: str = "carnes",
+        costo_provisional: CostoProvisionalCarnes | None = None,
+    ) -> None:
         self._sesion = sesion
         self._settings = obtener_settings()
         self._unidad = unidad
+        # Solo Carnes estima el costo de los documentos sin acumular; las demás
+        # unidades no pasan por aquí con `costo_pendiente`. Sin token de SIESA
+        # no hay inventario que leer ni fuente que marque líneas pendientes.
+        self._costo_provisional = costo_provisional
+        if (
+            costo_provisional is None
+            and unidad == "carnes"
+            and self._settings.siesa_token.get_secret_value()
+        ):
+            self._costo_provisional = CostoProvisionalCarnes(sesion, obtener_inventario_pdv)
 
     # ── Ejecución ─────────────────────────────────────────────────────────────
 
@@ -353,6 +373,11 @@ class IngestaService:
             )
             if resumen.clientes:
                 corrida.mensaje = f"Catálogo de clientes: {resumen.clientes} registros al día."
+            if resumen.estimadas:
+                corrida.mensaje = (
+                    f"{resumen.estimadas} líneas sin acumular en SIESA entraron con costo "
+                    "estimado; reingerir el día cuando esté acumulado."
+                )
         finally:
             cerrar = getattr(implementacion, "cerrar", None)
             if callable(cerrar):
@@ -438,6 +463,8 @@ class IngestaService:
             fila = self._normalizar(linea, catalogo, corrida.id, bitacora)
             if fila is None:
                 continue
+            if fila.valores.get("costo_estimado"):
+                resumen.estimadas += 1
             resumen.registrar_fecha(linea.fecha)
             lote.append(fila)
             if len(lote) >= TAMANO_LOTE:
@@ -498,6 +525,7 @@ class IngestaService:
             )
 
         nit = normalizar_nit(linea.nit_cliente)
+        costo, costo_estimado = self._costo_de(linea, punto_venta_id, bitacora)
         return _FilaVenta(
             par=(linea.fecha, punto_venta_id),
             valores={
@@ -512,10 +540,15 @@ class IngestaService:
                 # costo —PEREIRA, en el 100 % de sus filas—, la columna queda en
                 # `NULL` y §4.4 publica «—» en todo agregado que contenga esa
                 # línea. Un `or CERO` aquí, por inocente que parezca, devuelve el
-                # 100 % de margen falso al tablero de la gerencia.
-                "costo_promedio": linea.costo_promedio,
+                # 100 % de margen falso al tablero de la gerencia. La única
+                # excepción es el costo **estimado** de `_costo_de`, que viaja
+                # marcado como tal.
+                "costo_promedio": costo,
+                "costo_estimado": costo_estimado,
                 "cantidad_inv": linea.cantidad_inv,
-                "margen_siesa": linea.margen_siesa,
+                # El margen de SIESA de una línea sin costo es un 100 % que nadie
+                # ganó; con costo estimado tampoco es de SIESA. No se conserva.
+                "margen_siesa": None if costo_estimado else linea.margen_siesa,
                 "categoria_siesa": categoria_cruda,
                 # El ítem ya viene normalizado de la fuente. `NULL` cuando el
                 # origen no lo trae —el Excel no tiene ítem— o cuando la línea
@@ -529,6 +562,39 @@ class IngestaService:
                 "condicion_pago": normalizar_condicion_pago(linea.condicion_pago),
             },
         )
+
+    def _costo_de(
+        self, linea: LineaVenta, punto_venta_id: int, bitacora: BitacoraIngesta
+    ) -> tuple[Decimal | None, bool]:
+        """`(costo_promedio, costo_estimado)` de la línea.
+
+        El costo que trae la fuente manda. Si no lo trae **y la fuente dice que
+        está pendiente** (documento sin acumular en SIESA), se estima con el
+        costo unitario vigente del ítem en el punto × kilos y se marca. Si la
+        fuente no lo trae y no está pendiente, o no hay con qué estimar, el
+        nulo se conserva (§4.4).
+        """
+        if linea.costo_promedio is not None or not linea.costo_pendiente:
+            return linea.costo_promedio, False
+        if (
+            self._costo_provisional is None
+            or not linea.referencia
+            or linea.cantidad_inv is None
+            or linea.cantidad_inv <= 0
+        ):
+            return None, False
+        estimado = self._costo_provisional.costo_unitario(punto_venta_id, linea.referencia)
+        if estimado is None:
+            bitacora.anotar(
+                linea.fila_origen,
+                "CostoPromedio",
+                linea.referencia,
+                "Documento sin acumular y sin costo con qué estimar: el punto no tiene "
+                "existencia costeada ni último costo de entrada de esta referencia. "
+                "Entra como NULL.",
+            )
+            return None, False
+        return (estimado.unitario * linea.cantidad_inv).quantize(Decimal("0.01")), True
 
     def _resolver_categoria(
         self, linea: LineaVenta, catalogo: _Catalogo, bitacora: BitacoraIngesta

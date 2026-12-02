@@ -78,6 +78,14 @@ class LineaVenta:
     #: que la fuente no da no se inventa.
     referencia: str | None = None
     desc_item: str | None = None
+    #: `True` cuando la fuente **sabe que el costo llegará después**: el
+    #: documento está `SIN ACUMULAR` en SIESA, que todavía no le ha corrido el
+    #: costeo, y por eso `costo_promedio` viene en `None`. Es distinto de la
+    #: línea acumulada sin costo (SIESA ya dijo que no hay): a la pendiente la
+    #: ingesta le asigna un costo **estimado** con el costo promedio vigente del
+    #: ítem en el punto, marcado como tal, y lo reemplaza por el real al
+    #: reingerir el día ya acumulado.
+    costo_pendiente: bool = False
     #: Número de fila en el origen. Es lo que hace útil un rechazo: sin él, el
     #: usuario sabe que algo falló pero no dónde mirar.
     fila_origen: int | None = None

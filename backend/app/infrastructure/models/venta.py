@@ -40,6 +40,7 @@ from sqlalchemy import (
     Index,
     Integer,
     String,
+    false,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -148,6 +149,15 @@ class VentaLinea(Base):
     #: Quien vuelva a ponerla `NOT NULL` «por limpieza» reintroduce ese 100 %
     #: inventado en el consolidado de la compañía.
     costo_promedio: Mapped[Decimal | None] = mapped_column(Dinero)
+    #: `True` cuando `costo_promedio` **no lo dio SIESA**: el documento estaba
+    #: `SIN ACUMULAR` —sin costeo todavía— y la ingesta lo estimó con el costo
+    #: promedio vigente del ítem en el punto (o su último costo de entrada) ×
+    #: kilos. El reporte lo cuenta aparte para que la gerencia sepa qué parte
+    #: del costo es provisional; al reingerir el día ya acumulado vuelve a
+    #: `False` con el costo real.
+    costo_estimado: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default=false()
+    )
     #: `Cantidad inv.` de SIESA: los kilos. Admite decimales (370.83).
     cantidad_inv: Mapped[Decimal] = mapped_column(Kilos, nullable=False)
 

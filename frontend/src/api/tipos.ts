@@ -424,6 +424,12 @@ export interface FilaCostos {
   lineas: number;
   lineas_con_costo: number;
   /**
+   * Cuántas de `lineas_con_costo` lo tienen estimado: ventas sin acumular en
+   * SIESA a las que la ingesta puso el costo promedio vigente del ítem en el
+   * punto. Vuelven a cero al reingerir el día ya acumulado.
+   */
+  lineas_costo_estimado: number;
+  /**
    * Último costo de ingreso al punto de venta según el kardex de SIESA, por
    * kilo y ponderado por los kilos vendidos; `null` sin captura o sin entrada
    * registrada. `ultimo_costo_cobertura` dice qué fracción de los kilos lo

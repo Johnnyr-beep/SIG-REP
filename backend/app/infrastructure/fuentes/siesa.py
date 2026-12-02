@@ -576,7 +576,18 @@ class FuenteVentaSiesa:
         medidas = self._medidas(registro, origen, numero)
         if medidas is None:
             return None
-        if medidas.costo_promedio is None:
+        costo_pendiente = medidas.costo_promedio is None and origen in ORIGENES_SIN_COSTO
+        if costo_pendiente:
+            self._anotar(
+                numero,
+                "CostoPromedio",
+                codigo,
+                "Documento sin acumular: SIESA aún no le corrió el costeo y la columna "
+                "viene en cero. La ingesta le asigna un costo **estimado** con el costo "
+                "promedio vigente del ítem en el punto (o su último costo de entrada) y lo "
+                "marca como tal; al reingerir el día ya acumulado entra el costo real.",
+            )
+        elif medidas.costo_promedio is None:
             self._anotar(
                 numero,
                 "CostoPromedio",
@@ -592,6 +603,7 @@ class FuenteVentaSiesa:
             fecha=fecha,
             valor_subtotal=medidas.valor_subtotal,
             costo_promedio=medidas.costo_promedio,
+            costo_pendiente=costo_pendiente,
             cantidad_inv=medidas.cantidad,
             categoria_siesa=normalizar_texto(registro.get(COL_CATEGORIA), limite=120),
             # El ítem, tal como lo entrega el endpoint. Habilita el reporte de

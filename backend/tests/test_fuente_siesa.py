@@ -326,11 +326,15 @@ def test_una_fila_sin_costo_entra_anotada_y_no_toca_el_margen_de_los_demas() -> 
     por_centro = {linea.centro_operacion: linea for linea in lineas}  # type: ignore[attr-defined]
     assert por_centro["402"].costo_promedio == D("76853.80"), "el margen de los demás intacto"
     assert por_centro["411"].costo_promedio is None
+    assert por_centro["411"].costo_pendiente is True, (
+        "sin acumular: la fuente avisa que el costo llegará después y la ingesta lo estima"
+    )
+    assert por_centro["402"].costo_pendiente is False
 
     aviso = [a for a in fuente.anotaciones if a.campo == "CostoPromedio"]
     assert len(aviso) == 1
     assert aviso[0].valor == "411"
-    assert "no tiene margen calculable" in aviso[0].motivo
+    assert "costo **estimado**" in aviso[0].motivo
 
 
 def test_una_celda_de_costo_vacia_sigue_siendo_nula_en_acumulado() -> None:
@@ -340,7 +344,9 @@ def test_una_celda_de_costo_vacia_sigue_siendo_nula_en_acumulado() -> None:
     fuente, lineas = leer(ApiFalsa().ventas(fila("PDV MALAMBO", costo="")))
 
     assert lineas[0].costo_promedio is None  # type: ignore[attr-defined]
-    assert any(a.campo == "CostoPromedio" for a in fuente.anotaciones)
+    assert lineas[0].costo_pendiente is False, "acumulado sin costo no es pendiente: no se estima"  # type: ignore[attr-defined]
+    aviso = [a for a in fuente.anotaciones if a.campo == "CostoPromedio"]
+    assert aviso and "no tiene margen calculable" in aviso[0].motivo
 
 
 def test_el_reparto_por_origen_queda_en_la_bitacora() -> None:
@@ -1003,7 +1009,7 @@ def test_la_ingesta_deja_en_la_bitacora_lo_que_trajo_cada_origen(
     motivos = " · ".join(r.motivo for r in IngestaService(sesion).rechazos(salida.id))  # type: ignore[attr-defined]
     assert f"Origen «{ORIGEN_ACUMULADO}»" in motivos
     assert f"Origen «{ORIGEN_SIN_ACUMULAR}»" in motivos
-    assert "no tiene margen calculable" in motivos
+    assert "costo **estimado**" in motivos, "la línea sin acumular queda anotada como estimable"
     assert salida.rechazadas == 0, "las anotaciones no son rechazos: no se perdió venta"  # type: ignore[attr-defined]
 
 
