@@ -41,7 +41,7 @@ from app.application.services.periodos import parsear_periodo
 from app.domain.enums import Medida
 from app.infrastructure.models.agro_dimensiones import AgroDimension
 from app.infrastructure.models.agro_venta import AgroVentaLinea
-from app.infrastructure.models.agro_vocabulario import EjeResumen, TipoDimension
+from app.infrastructure.models.agro_vocabulario import EjeResumen, TipoDimension, sin_acentos
 from app.schemas.agro import FilaCostoAgro, FilaResumenAgro, IndicadoresAgro
 from app.schemas.inteligencia_gerencial import (
     FilaRentabilidad,
@@ -59,6 +59,10 @@ EJES_INCUMPLIMIENTO: tuple[EjeResumen, ...] = (
     EjeResumen.VENDEDOR,
 )
 
+#: El **nombre** del tipo de ítem de los servicios. La clave es otra cosa: en
+#: producción es `0002` (`TipoItem_Id` de SIESA), en pruebas coincide con el
+#: nombre. Filtrar por el nombre como si fuera clave dejaba la lista de
+#: servicios vacía y la regla de frecuencia nunca disparaba.
 ETIQUETA_SERVICIOS = "SERVICIOS"
 
 
@@ -100,6 +104,7 @@ class InteligenciaGerencialService:
         anio, mes = parsear_periodo(principal.periodo)
         costos = self._reportes.costos_margen(filtros)
         desde_base, _ = rango_base(anio, mes)
+        clave_servicios = self._clave_tipo_item(ETIQUETA_SERVICIOS)
 
         consulta = f"?periodo={principal.periodo}"
         if filtros.centros:
@@ -126,7 +131,7 @@ class InteligenciaGerencialService:
                 filtros, desde_base, corte, AgroVentaLinea.cliente_id, TipoDimension.CLIENTE
             ),
             items_frecuencia=self._series(
-                replace(filtros, tipos_item=(ETIQUETA_SERVICIOS,)),
+                replace(filtros, tipos_item=(clave_servicios,)),
                 desde_base,
                 corte,
                 AgroVentaLinea.item_id,
@@ -159,7 +164,7 @@ class InteligenciaGerencialService:
                 cumplimiento=f"/agro{consulta}",
                 costos=f"/agro/costos-margen{consulta}",
                 clientes=f"/agro/inteligencia{consulta}",
-                frecuencia=f"/agro/reportes-ventas{consulta}&tipo_item=SERVICIOS",
+                frecuencia=f"/agro/reportes-ventas{consulta}&tipo_item={clave_servicios}",
             ),
             etiquetas=EtiquetasGerencial(
                 item_frecuencia="Servicio", costo_referencia="último costo de ingreso"
@@ -185,6 +190,22 @@ class InteligenciaGerencialService:
             filtros, inicio_historia(anio, mes), corte, [AgroVentaLinea.fecha]
         )
         return {_fecha(fecha): totales for (fecha,), totales in agregados.items()}
+
+    def _clave_tipo_item(self, nombre: str) -> str:
+        """La clave del tipo de ítem que se llama `nombre`, para filtrar por él.
+
+        Si el catálogo no lo tiene todavía, devuelve el nombre: el filtro no
+        casará con nada, que es lo correcto cuando no hay servicios cargados.
+        """
+        objetivo = sin_acentos(nombre).strip().upper()
+        for clave, etiqueta in self._sesion.execute(
+            select(AgroDimension.clave, AgroDimension.nombre).where(
+                AgroDimension.tipo == TipoDimension.TIPO_ITEM.value
+            )
+        ):
+            if sin_acentos(str(etiqueta)).strip().upper() == objetivo:
+                return str(clave)
+        return nombre
 
     def _series(
         self,

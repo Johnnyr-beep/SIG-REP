@@ -41,8 +41,9 @@ class Semilla:
         self.sesion = sesion
         self.miembros: dict[tuple[TipoDimension, str], AgroDimension] = {}
         self.centro = self.miembro(TipoDimension.CENTRO_OPERACION, PLANTA, "PLANTA")
-        self.bienes = self.miembro(TipoDimension.TIPO_ITEM, "BIENES", "BIENES")
-        self.servicios = self.miembro(TipoDimension.TIPO_ITEM, "SERVICIOS", "SERVICIOS")
+        # Como en producción: la clave es el `TipoItem_Id` de SIESA, no el nombre.
+        self.bienes = self.miembro(TipoDimension.TIPO_ITEM, "0001", "BIENES")
+        self.servicios = self.miembro(TipoDimension.TIPO_ITEM, "0002", "SERVICIOS")
         for tipo in (
             TipoDimension.ESPECIE,
             TipoDimension.TIPO_COMERCIAL,
