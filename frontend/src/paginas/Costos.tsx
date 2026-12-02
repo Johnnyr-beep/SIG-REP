@@ -97,8 +97,8 @@ function CostosMargen() {
                 {estimadas > 0 ? (
                   <>
                     {numero(String(estimadas))} líneas son ventas que SIESA aún no acumuló: su
-                    costo es el promedio vigente del producto en el punto y se reemplaza por el
-                    real al reingerir el día.{" "}
+                    costo es el último que SIESA asignó al producto en ese punto y se reemplaza
+                    por el real al reingerir el día.{" "}
                   </>
                 ) : null}
                 {data.ultimo_costo_actualizado_en ? (

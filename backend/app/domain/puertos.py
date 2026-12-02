@@ -82,9 +82,9 @@ class LineaVenta:
     #: documento está `SIN ACUMULAR` en SIESA, que todavía no le ha corrido el
     #: costeo, y por eso `costo_promedio` viene en `None`. Es distinto de la
     #: línea acumulada sin costo (SIESA ya dijo que no hay): a la pendiente la
-    #: ingesta le asigna un costo **estimado** con el costo promedio vigente del
-    #: ítem en el punto, marcado como tal, y lo reemplaza por el real al
-    #: reingerir el día ya acumulado.
+    #: ingesta le asigna un costo **estimado** con el costo unitario que SIESA
+    #: asignó por última vez a esa referencia en ese punto, marcado como tal, y
+    #: lo reemplaza por el real al reingerir el día ya acumulado.
     costo_pendiente: bool = False
     #: Número de fila en el origen. Es lo que hace útil un rechazo: sin él, el
     #: usuario sabe que algo falló pero no dónde mirar.

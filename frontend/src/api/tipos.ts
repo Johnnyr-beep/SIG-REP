@@ -425,8 +425,8 @@ export interface FilaCostos {
   lineas_con_costo: number;
   /**
    * Cuántas de `lineas_con_costo` lo tienen estimado: ventas sin acumular en
-   * SIESA a las que la ingesta puso el costo promedio vigente del ítem en el
-   * punto. Vuelven a cero al reingerir el día ya acumulado.
+   * SIESA a las que la ingesta puso el último costo que SIESA asignó al
+   * producto en ese punto. Vuelven a cero al reingerir el día ya acumulado.
    */
   lineas_costo_estimado: number;
   /**

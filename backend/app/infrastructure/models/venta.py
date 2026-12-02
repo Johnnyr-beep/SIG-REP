@@ -151,10 +151,10 @@ class VentaLinea(Base):
     costo_promedio: Mapped[Decimal | None] = mapped_column(Dinero)
     #: `True` cuando `costo_promedio` **no lo dio SIESA**: el documento estaba
     #: `SIN ACUMULAR` —sin costeo todavía— y la ingesta lo estimó con el costo
-    #: promedio vigente del ítem en el punto (o su último costo de entrada) ×
-    #: kilos. El reporte lo cuenta aparte para que la gerencia sepa qué parte
-    #: del costo es provisional; al reingerir el día ya acumulado vuelve a
-    #: `False` con el costo real.
+    #: unitario que SIESA asignó por última vez a esa referencia en ese punto
+    #: (o su último costo de entrada) × kilos. El reporte lo cuenta aparte para
+    #: que la gerencia sepa qué parte del costo es provisional; al reingerir el
+    #: día ya acumulado vuelve a `False` con el costo real.
     costo_estimado: Mapped[bool] = mapped_column(
         Boolean, nullable=False, default=False, server_default=false()
     )

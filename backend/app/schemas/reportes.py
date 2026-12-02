@@ -95,9 +95,10 @@ class FilaCostos(EsquemaBase):
     lineas_con_costo: int
     #: Cuántas de `lineas_con_costo` lo tienen **estimado**: ventas de
     #: documentos todavía sin acumular en SIESA, a las que la ingesta puso el
-    #: costo promedio vigente del ítem en el punto (o su último costo de
-    #: entrada). Entran en `costo` y en el margen; al reingerir el día ya
-    #: acumulado se reemplazan por el costo real y vuelven a cero.
+    #: costo unitario que SIESA asignó por última vez a esa referencia en el
+    #: punto (o su último costo de entrada). Entran en `costo` y en el margen;
+    #: al reingerir el día ya acumulado se reemplazan por el costo real y
+    #: vuelven a cero.
     lineas_costo_estimado: int = 0
     #: Último costo de ingreso al punto de venta según el kardex de SIESA
     #: (entradas `EIN`/`EXC`/`EAC`, sin traslados), por kilo. En el producto es

@@ -583,9 +583,10 @@ class FuenteVentaSiesa:
                 "CostoPromedio",
                 codigo,
                 "Documento sin acumular: SIESA aún no le corrió el costeo y la columna "
-                "viene en cero. La ingesta le asigna un costo **estimado** con el costo "
-                "promedio vigente del ítem en el punto (o su último costo de entrada) y lo "
-                "marca como tal; al reingerir el día ya acumulado entra el costo real.",
+                "viene en cero. La ingesta le asigna un costo **estimado** con el costo que "
+                "SIESA asignó por última vez a esa referencia en el punto (o su último costo "
+                "de entrada) y lo marca como tal; al reingerir el día ya acumulado entra el "
+                "costo real.",
             )
         elif medidas.costo_promedio is None:
             self._anotar(

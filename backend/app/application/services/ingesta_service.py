@@ -81,7 +81,6 @@ from app.infrastructure.models.ingesta import CorridaIngesta, RechazoIngesta
 from app.infrastructure.models.organizacion import PuntoVenta
 from app.infrastructure.models.usuario import Usuario
 from app.infrastructure.models.venta import Cliente, VentaLinea
-from app.infrastructure.precalentador_inventario import obtener_inventario_pdv
 from app.schemas.ingesta import CorridaSalida, RechazoSalida
 
 logger = obtener_logger(__name__)
@@ -238,15 +237,10 @@ class IngestaService:
         self._settings = obtener_settings()
         self._unidad = unidad
         # Solo Carnes estima el costo de los documentos sin acumular; las demás
-        # unidades no pasan por aquí con `costo_pendiente`. Sin token de SIESA
-        # no hay inventario que leer ni fuente que marque líneas pendientes.
+        # unidades no pasan por aquí con `costo_pendiente`.
         self._costo_provisional = costo_provisional
-        if (
-            costo_provisional is None
-            and unidad == "carnes"
-            and self._settings.siesa_token.get_secret_value()
-        ):
-            self._costo_provisional = CostoProvisionalCarnes(sesion, obtener_inventario_pdv)
+        if costo_provisional is None and unidad == "carnes":
+            self._costo_provisional = CostoProvisionalCarnes(sesion)
 
     # ── Ejecución ─────────────────────────────────────────────────────────────
 
@@ -570,9 +564,10 @@ class IngestaService:
 
         El costo que trae la fuente manda. Si no lo trae **y la fuente dice que
         está pendiente** (documento sin acumular en SIESA), se estima con el
-        costo unitario vigente del ítem en el punto × kilos y se marca. Si la
-        fuente no lo trae y no está pendiente, o no hay con qué estimar, el
-        nulo se conserva (§4.4).
+        costo unitario que SIESA asignó por última vez a esa referencia en ese
+        punto (o su último costo de entrada) × kilos y se marca. Si la fuente
+        no lo trae y no está pendiente, o no hay con qué estimar, el nulo se
+        conserva (§4.4).
         """
         if linea.costo_promedio is not None or not linea.costo_pendiente:
             return linea.costo_promedio, False
@@ -583,14 +578,16 @@ class IngestaService:
             or linea.cantidad_inv <= 0
         ):
             return None, False
-        estimado = self._costo_provisional.costo_unitario(punto_venta_id, linea.referencia)
+        estimado = self._costo_provisional.costo_unitario(
+            punto_venta_id, linea.referencia, linea.fecha
+        )
         if estimado is None:
             bitacora.anotar(
                 linea.fila_origen,
                 "CostoPromedio",
                 linea.referencia,
                 "Documento sin acumular y sin costo con qué estimar: el punto no tiene "
-                "existencia costeada ni último costo de entrada de esta referencia. "
+                "venta costeada reciente ni último costo de entrada de esta referencia. "
                 "Entra como NULL.",
             )
             return None, False

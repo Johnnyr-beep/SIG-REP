@@ -43,8 +43,8 @@ def ejecutar(
     """RBAC: ANALISTA (y GERENTE).
 
     En Carnes Santacruz, las líneas de documentos todavía sin acumular en SIESA
-    entran con un costo **estimado** (costo promedio vigente del ítem en el
-    punto, o su último costo de entrada) marcado como tal; reingerir el día ya
+    entran con un costo **estimado** (el que SIESA asignó por última vez a esa
+    referencia en el punto, o su último costo de entrada) marcado como tal; reingerir el día ya
     acumulado lo reemplaza por el real. Al terminar una corrida que cargó
     venta, actualiza el último costo de ingreso del kardex para lo vendido en
     el rango. Un fallo ahí **no** afecta la corrida: la venta vale igual sin

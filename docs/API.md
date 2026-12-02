@@ -242,10 +242,13 @@ corrida de `POST /ingesta/ejecutar` en Carnes y a mano con el `POST` de arriba.
 entrega `PrecioCosto = 0` en el 100 % de las filas con `Origen = SIN ACUMULAR`:
 SIESA todavía no les corrió el costeo (el kardex de esos días no tiene salidas
 de venta). Para que el margen del mes en curso no quede en «—» varios días, la
-ingesta asigna a esas líneas un costo **estimado**: el costo promedio vigente
-del ítem en el punto según `inventario-pdv` (`Σ Costo_Prom_Total ÷ Σ
-Cant_Existencia` de las bodegas del punto con existencia y costo) o, si no hay,
-su último costo de entrada del kardex; × kilos. La línea queda con
+ingesta asigna a esas líneas un costo **estimado**: el costo unitario que SIESA
+asignó por última vez a esa referencia en ese punto (la venta acumulada más
+reciente del par en los últimos 45 días, `Σ costo ÷ Σ kilos` de ese día) o, si
+no hay, su último costo de entrada del kardex; × kilos. El snapshot de
+`inventario-pdv` se descartó como fuente: sus existencias cercanas a cero con
+costo total sin drenar daban costos unitarios de hasta 60 veces el real. La
+línea queda con
 `costo_estimado = true`, su `margen_siesa` se descarta y la corrida lo cuenta en
 `mensaje`. Las líneas acumuladas sin costo y las pendientes sin con qué estimar
 siguen en `NULL` (§4.4). `lineas_costo_estimado` dice cuántas líneas de cada
