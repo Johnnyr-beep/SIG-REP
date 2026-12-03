@@ -21,6 +21,7 @@ from __future__ import annotations
 
 from datetime import date
 from enum import StrEnum
+from typing import Literal
 
 from pydantic import Field
 
@@ -85,6 +86,13 @@ class ComparacionPeriodo(EsquemaBase):
     variacion_kilos: DecimalStr | None = None
     #: Diferencia en **puntos** de margen (`margen_actual − margen_comparable`).
     variacion_margen_puntos: DecimalStr | None = None
+    #: Cómo se comparó. `mismo_dia`: el corte contra el mismo día del período
+    #: comparable, con detalle diario. `mes_completo`: el período comparable no
+    #: tiene detalle diario (solo el total del mes cargado en «Venta del año
+    #: anterior»), así que `venta` es el mes entero y `variacion_venta` compara
+    #: el **cierre proyectado** del mes actual contra él, igual que el
+    #: «Crecimiento» del tablero. Sin kilos ni margen en ese caso.
+    base: Literal["mismo_dia", "mes_completo"] = "mismo_dia"
 
 
 class DiagnosticoGerencial(EsquemaBase):

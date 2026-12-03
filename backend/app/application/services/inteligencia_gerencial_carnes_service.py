@@ -152,6 +152,10 @@ class InteligenciaGerencialCarnesService:
                 "punto_venta": ",".join(filtros.puntos_venta) if filtros.puntos_venta else None,
                 "categoria": filtros.categoria,
             },
+            # El tablero ya resolvió el año anterior con sus reglas (alcance,
+            # «Venta del año anterior» manual solo donde no hay transacciones):
+            # si la historia diaria no cubre ese mes, el motor usa esta cifra.
+            venta_mes_anio_anterior=_d(tablero.consolidado.venta_anio_anterior),
         )
         return armar_inteligencia(entradas)
 

@@ -231,7 +231,9 @@ export function ContenidoGerencial({ data }: { data: RespuestaInteligenciaGerenc
           valor={variacion(diagnostico.anio_anterior?.variacion_venta)}
           nota={
             diagnostico.anio_anterior
-              ? `${periodoLargo(diagnostico.anio_anterior.periodo)} al mismo día: ${dineroCorto(diagnostico.anio_anterior.venta)}`
+              ? diagnostico.anio_anterior.base === "mes_completo"
+                ? `Cierre proyectado vs. ${periodoLargo(diagnostico.anio_anterior.periodo)} completo: ${dineroCorto(diagnostico.anio_anterior.venta)} (venta histórica)`
+                : `${periodoLargo(diagnostico.anio_anterior.periodo)} al mismo día: ${dineroCorto(diagnostico.anio_anterior.venta)}`
               : "Sin el mismo mes del año anterior"
           }
           tono={tonoVariacion(diagnostico.anio_anterior?.variacion_venta)}

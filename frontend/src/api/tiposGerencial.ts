@@ -49,6 +49,13 @@ export interface ComparacionPeriodoGerencial {
   variacion_venta: string | null;
   variacion_kilos: string | null;
   variacion_margen_puntos: string | null;
+  /**
+   * `mismo_dia`: el corte contra el mismo dia del periodo comparable.
+   * `mes_completo`: solo se conoce el total del mes comparable (venta historica
+   * cargada a mano); `venta` es el mes entero y la variacion compara el cierre
+   * proyectado contra el, como el Crecimiento del tablero.
+   */
+  base: "mismo_dia" | "mes_completo";
 }
 
 export interface DiagnosticoGerencial {

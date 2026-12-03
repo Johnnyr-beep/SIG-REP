@@ -20,6 +20,7 @@ from app.application.services.inteligencia_gerencial_carnes_service import (
 )
 from app.application.services.periodos import obtener_o_crear_periodo
 from app.application.services.reportes_service import FiltrosReporte
+from app.infrastructure.models.historia_venta import HistoriaVentaManual
 from app.infrastructure.models.periodo import CalendarioZona
 from app.infrastructure.models.venta import Cliente, VentaLinea
 from app.schemas.inteligencia_gerencial import EstadoGeneral, TipoAlertaGerencial
@@ -135,6 +136,41 @@ def test_un_punto_en_rojo_y_un_producto_al_costo_salen_con_sus_cifras(
     assert ejes == ["producto", "punto_venta", "cliente", "vendedor"]
     assert respuesta.decisiones[0].ruta is not None
     assert respuesta.decisiones[0].ruta.startswith("/cumplimiento?periodo=2026-08")
+
+
+def test_sin_detalle_del_anio_anterior_se_compara_el_cierre_proyectado_con_la_historia_manual(
+    sesion: Session, estructura: None
+) -> None:
+    """Agosto 2025 solo existe como total mensual cargado a mano: la tarjeta no
+    puede quedarse en «—». Se compara el cierre proyectado contra ese mes
+    entero, la misma lectura que el «Crecimiento» del tablero, y se dice."""
+    _calendario(sesion, "25", "10")
+    dar_presupuesto(sesion, PUNTO_PROPIO, "RES", "10000000")
+    dar_venta(sesion, PUNTO_PROPIO, "RES", 5, "4000000", costo="2800000", kilos="100")
+    anterior = obtener_o_crear_periodo(sesion, "2025-08")
+    sesion.add(
+        HistoriaVentaManual(
+            periodo_id=anterior.id,
+            punto_venta_id=id_punto_venta(sesion, PUNTO_PROPIO),
+            monto=D("8000000"),
+            kilos=D("200"),
+            motivo="cierre 2025 sin detalle en SIESA",
+        )
+    )
+    sesion.commit()
+
+    respuesta = _analizar(sesion)
+
+    comparacion = respuesta.diagnostico.anio_anterior
+    assert comparacion is not None
+    assert comparacion.base == "mes_completo"
+    assert comparacion.periodo == "2025-08"
+    assert comparacion.venta == D("8000000.00")
+    # Proyección: 4 M / 10 días × 25 = 10 M; frente a 8 M del mes entero: +25 %.
+    assert respuesta.diagnostico.indicadores.proyeccion == D("10000000.00")
+    assert comparacion.variacion_venta == D("0.2500")
+    assert comparacion.variacion_margen_puntos is None
+    assert any("Cierre proyectado +25,0 %" in m for m in respuesta.diagnostico.motivos)
 
 
 def test_la_frecuencia_vigila_productos_y_la_historia_respeta_el_alcance(

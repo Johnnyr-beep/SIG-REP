@@ -217,6 +217,11 @@ class EntradasGerencial:
     rutas: RutasGerencial
     etiquetas: EtiquetasGerencial
     filtros: dict[str, str | None] = field(default_factory=dict)
+    #: Venta del **mes completo** del mismo mes del año anterior cuando no hay
+    #: detalle diario de ese mes (la «Venta del año anterior» cargada a mano
+    #: en Carnes). Es la misma cifra que el tablero usa para «Crecimiento»;
+    #: solo se usa si la historia diaria no cubre ese mes.
+    venta_mes_anio_anterior: Decimal | None = None
 
 
 # ── Utilidades ────────────────────────────────────────────────────────────────
@@ -311,7 +316,14 @@ def armar_inteligencia(entradas: EntradasGerencial) -> RespuestaInteligenciaGere
     venta_total = _d0(entradas.indicadores.venta)
     venta_minima = venta_total * FRACCION_VENTA_MINIMA
 
-    diagnostico = _diagnostico(entradas.indicadores, entradas.historia, anio, mes, corte)
+    diagnostico = _diagnostico(
+        entradas.indicadores,
+        entradas.historia,
+        anio,
+        mes,
+        corte,
+        venta_mes_anio_anterior=entradas.venta_mes_anio_anterior,
+    )
     incumplimientos = _incumplimientos(entradas.ejes)
     pronostico = _pronostico(
         entradas.indicadores, entradas.historia, entradas.presupuestos_mensuales, anio, mes, corte
@@ -344,6 +356,8 @@ def _diagnostico(
     anio: int,
     mes: int,
     corte: date,
+    *,
+    venta_mes_anio_anterior: Decimal | None = None,
 ) -> DiagnosticoGerencial:
     venta = _d0(consolidado.venta)
     kilos = _d0(consolidado.kilos)
@@ -353,6 +367,10 @@ def _diagnostico(
         historia, *mes_relativo(anio, mes, -1), corte.day, venta, kilos, margen_pct
     )
     anio_anterior = _comparacion(historia, anio - 1, mes, corte.day, venta, kilos, margen_pct)
+    if anio_anterior is None and venta_mes_anio_anterior is not None:
+        anio_anterior = _comparacion_mes_completo(
+            anio - 1, mes, venta_mes_anio_anterior, _d(consolidado.proyeccion)
+        )
 
     motivos: list[str] = []
     estado = EstadoGeneral.BIEN
@@ -399,7 +417,15 @@ def _diagnostico(
             if comparacion.variacion_venta is not None:
                 variacion = _d0(comparacion.variacion_venta)
                 signo = "+" if variacion >= CERO else ""
-                motivos.append(f"Venta {signo}{_pct(variacion)} frente al {etiqueta} al mismo día.")
+                if comparacion.base == "mes_completo":
+                    motivos.append(
+                        f"Cierre proyectado {signo}{_pct(variacion)} frente al {etiqueta} "
+                        "completo (venta histórica cargada a mano)."
+                    )
+                else:
+                    motivos.append(
+                        f"Venta {signo}{_pct(variacion)} frente al {etiqueta} al mismo día."
+                    )
                 if variacion <= Decimal("-0.10") and estado is EstadoGeneral.BIEN:
                     estado = EstadoGeneral.ATENCION
             puntos = _d(comparacion.variacion_margen_puntos)
@@ -463,6 +489,33 @@ def _comparacion(
         variacion_venta=redondear_porcentaje(dividir(venta_actual - totales.valor, totales.valor)),
         variacion_kilos=redondear_porcentaje(dividir(kilos_actual - totales.kilos, totales.kilos)),
         variacion_margen_puntos=redondear_porcentaje(puntos),
+    )
+
+
+def _comparacion_mes_completo(
+    anio: int, mes: int, venta_mes: Decimal, proyeccion_actual: Decimal | None
+) -> ComparacionPeriodo | None:
+    """El mismo mes del año anterior cuando solo se conoce su total mensual.
+
+    Sin detalle diario no hay «mismo día» que comparar, así que la variación
+    enfrenta el **cierre proyectado** del mes actual contra el mes completo
+    anterior: es la misma lectura que el «Crecimiento» del tablero, y se marca
+    con `base = mes_completo` para que la pantalla lo diga.
+    """
+    if venta_mes <= CERO:
+        return None
+    return ComparacionPeriodo(
+        periodo=codigo_mes(anio, mes),
+        desde=primer_dia(anio, mes),
+        hasta=ultimo_dia(anio, mes),
+        venta=redondear_no_nulo(venta_mes, 2),
+        kilos=CERO,
+        variacion_venta=(
+            redondear_porcentaje(dividir(proyeccion_actual - venta_mes, venta_mes))
+            if proyeccion_actual is not None
+            else None
+        ),
+        base="mes_completo",
     )
 
 

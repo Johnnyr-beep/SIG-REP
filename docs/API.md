@@ -292,6 +292,14 @@ diario y desaparece es un quiebre de inventario). La historia de quince meses
 respeta el perímetro del reporte: grupo, puntos pedidos, categoría y alcance
 del usuario.
 
+**Año anterior sin detalle.** Cuando el mismo mes del año anterior no tiene
+líneas de venta pero sí total mensual en «Venta del año anterior» (historia
+manual), `diagnostico.anio_anterior` viaja con `base = "mes_completo"`:
+`venta` es el mes entero (la misma cifra que el tablero usa para
+«Crecimiento», con sus reglas de alcance) y `variacion_venta` compara el
+**cierre proyectado** del mes actual contra él; kilos y margen no se publican.
+Con detalle diario, `base = "mismo_dia"` y la comparación es al mismo día.
+
 ### Venta diaria
 
 ```
