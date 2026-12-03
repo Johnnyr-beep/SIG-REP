@@ -20,7 +20,14 @@
 
 import type { Medida, Semaforo } from "./tipos";
 
+export interface ProductoAfectado {
+  producto: string;
+  venta_anterior: string;
+  venta_actual: string;
+}
+
 export interface AlertaComercial {
+  /** `devolucion_neta` | `suspendio` | `disminuyo` | `producto_no_solicitado`. */
   tipo: string;
   cliente: string;
   producto: string | null;
@@ -28,6 +35,13 @@ export interface AlertaComercial {
   venta_actual: string;
   variacion: string | null;
   detalle: string;
+  /** Qué hacer, con vendedor, ritmo y productos concretos. */
+  accion: string;
+  vendedor: string | null;
+  ultima_compra: string | null;
+  dias_sin_comprar: number | null;
+  ritmo_dias: number | null;
+  productos: ProductoAfectado[];
 }
 
 export interface OportunidadComercial {
@@ -46,6 +60,9 @@ export interface RecomendacionComercial {
 export interface RespuestaInteligencia {
   periodo: string;
   periodo_anterior: string;
+  /** Último día comparado de cada mes; `null` cuando no hay comparación. */
+  fecha_corte: string | null;
+  fecha_corte_anterior: string | null;
   disponible: boolean;
   mensaje: string | null;
   alertas: AlertaComercial[];

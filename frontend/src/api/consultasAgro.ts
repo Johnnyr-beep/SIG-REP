@@ -147,7 +147,8 @@ export const clavesAgro = {
   historial: (periodo: string, dimension: string) =>
     ["agro", "presupuesto", "historial", periodo, dimension] as const,
   calendario: (periodo: string) => ["agro", "calendario", periodo] as const,
-  inteligencia: (periodo: string) => ["agro", "inteligencia", periodo] as const,
+  inteligencia: (periodo: string, hasta: string | null) =>
+    ["agro", "inteligencia", periodo, hasta] as const,
   corridas: ["agro", "ingesta", "corridas"] as const,
   rechazos: (id: number) => ["agro", "ingesta", "rechazos", id] as const,
   estadoCostos: ["agro", "costos-inventario", "estado"] as const,
@@ -165,12 +166,16 @@ export const clavesAgro = {
   canalesMapeosMensual: ["agro", "presupuesto-mensual", "canales", "mapeos"] as const,
 };
 
-export function useInteligenciaAgro(periodo: string): UseQueryResult<RespuestaInteligencia> {
+/** Señales comerciales del mes frente al anterior, ambos cortados al mismo día. */
+export function useInteligenciaAgro(
+  periodo: string,
+  hasta: string | null = null,
+): UseQueryResult<RespuestaInteligencia> {
   return useQuery({
-    queryKey: clavesAgro.inteligencia(periodo),
+    queryKey: clavesAgro.inteligencia(periodo, hasta),
     queryFn: () =>
       peticion<RespuestaInteligencia>("/agro/inteligencia", {
-        parametros: { periodo },
+        parametros: { periodo, hasta },
       }),
     staleTime: 5 * 60_000,
   });

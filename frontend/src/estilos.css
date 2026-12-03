@@ -894,6 +894,58 @@ textarea {
   color: var(--texto-suave);
 }
 
+/* Tabla de alertas: la acción manda, así que recibe el ancho sobrante y las
+   columnas de importes se quedan en lo justo. El cliente lleva debajo, en
+   letra pequeña, a quién llamar y cuándo compró por última vez. */
+.inteligencia__alertas th:nth-child(5),
+.inteligencia__alertas td.inteligencia__accion {
+  min-width: 22rem;
+  white-space: normal;
+}
+
+.inteligencia__alertas tbody th {
+  font-weight: 600;
+  white-space: normal;
+}
+
+.inteligencia__cliente-meta,
+.inteligencia__accion-breve {
+  display: block;
+  margin-top: 2px;
+  color: var(--texto-suave);
+  font-weight: 400;
+  font-size: 0.74rem;
+  line-height: 1.35;
+}
+
+.inteligencia__accion p {
+  margin: 0;
+  line-height: 1.4;
+}
+
+.inteligencia__productos {
+  display: grid;
+  gap: 2px;
+  padding: 0;
+  margin: var(--espacio-2) 0 0;
+  font-size: 0.78rem;
+  list-style: none;
+}
+
+.inteligencia__productos li {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--espacio-3);
+}
+
+.inteligencia__productos li span:last-child {
+  white-space: nowrap;
+}
+
+.inteligencia__alertas .numero.negativo {
+  color: var(--peligro);
+}
+
 /* ── Inteligencia gerencial ─────────────────────────────────────────────── */
 
 /* El estado general es la primera lectura de la pantalla: un bloque teñido

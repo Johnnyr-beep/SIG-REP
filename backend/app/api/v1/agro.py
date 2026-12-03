@@ -800,8 +800,14 @@ def inteligencia(
     ],
     sesion: SesionDep,
     periodo: str = PeriodoQuery,
+    hasta: date | None = None,
 ) -> RespuestaInteligencia:
-    return InteligenciaComercialService(sesion).analizar(periodo)
+    """Compara el mes del periodo con el anterior al mismo día de corte.
+
+    Por defecto el corte es el último día con ventas del periodo (o el día de
+    hoy si el mes está en curso); `hasta` lo fija explícitamente.
+    """
+    return InteligenciaComercialService(sesion).analizar(periodo, hasta)
 
 
 @router.get(

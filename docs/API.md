@@ -676,6 +676,37 @@ misma dimensión, y se vacía cuando no se puede proyectar (la venta de RES
 contra el plan de centro no tiene vara). Esto aplica también a
 `/agro/reportes/resumen`.
 
+### Inteligencia comercial
+
+```
+GET /agro/inteligencia?periodo=2026-12[&hasta=2026-12-03]
+    -> {periodo, periodo_anterior, fecha_corte, fecha_corte_anterior, disponible,
+        alertas, productos_no_solicitados, oportunidades, recomendaciones}
+```
+
+Permiso `PERMISO_AGRO_CONSULTAR_INTELIGENCIA_COMERCIAL`. Compara cada cliente
+**al mismo día**: del 1 al `fecha_corte` del período contra del 1 al mismo día
+del mes anterior (`fecha_corte_anterior`, saturado al último día si ese mes es
+más corto). Sin `hasta`, el corte es hoy o el último día del período si ya
+cerró. Comparar los tres primeros días de diciembre contra todo noviembre
+marcaba como "caída" a casi todos los clientes; esa es la razón del corte.
+
+Cada alerta trae `tipo`, `accion`, `vendedor` (el de la compra más reciente),
+`ultima_compra`, `dias_sin_comprar`, `ritmo_dias` (mediana del intervalo entre
+días de compra en los 3 meses previos más el actual; `null` con menos de tres
+compras) y `productos` (los tres de mayor caída, con venta en ambos cortes):
+
+| `tipo` | Cuándo | `accion` |
+|---|---|---|
+| `devolucion_neta` | Venta neta del corte negativa (devolvió más de lo que compró). | Revisar con calidad y despacho; confirmar si sigue activo. |
+| `suspendio` | Compró en el corte anterior y nada en el actual. | Llamar, con urgencia si `dias_sin_comprar` supera `ritmo_dias`; lista lo que dejó de llevar. |
+| `disminuyo` | Venta actual < 80 % de la del corte anterior. | Confirmar cambio de proveedor o facturación pendiente; nombra el producto que más cayó. |
+| `producto_no_solicitado` | Producto comprado en el corte anterior y ausente en el actual. | Ofrecerlo en el próximo pedido; indica si el cliente sigue comprando otras cosas. |
+
+Las alertas se ordenan por tipo (devoluciones, suspendidos, caídas) y dentro de
+cada uno por lo que el cliente compraba. Las `recomendaciones` anteponen
+"Revisar devoluciones" cuando existen.
+
 ### Presupuesto
 
 ```

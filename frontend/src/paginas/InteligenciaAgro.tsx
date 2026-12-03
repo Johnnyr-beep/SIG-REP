@@ -4,12 +4,34 @@ import { useInteligenciaAgro } from "@/api/consultasAgro";
 import type { AlertaComercial } from "@/api/tiposAgro";
 import { AvisoError, Cargando, Tarjeta, Vacio } from "@/componentes/comunes";
 import { Indicador } from "@/componentes/indicadores";
-import { dinero, periodoActual, periodoLargo } from "@/utilidades/formato";
+import {
+  dinero,
+  fecha,
+  finDeMes,
+  periodoActual,
+  periodoLargo,
+} from "@/utilidades/formato";
+
+const NOMBRE_SENAL: Record<string, { texto: string; tono: string }> = {
+  devolucion_neta: { texto: "Devolución neta", tono: "peligro" },
+  suspendio: { texto: "Suspendió", tono: "peligro" },
+  disminuyo: { texto: "Disminuyó", tono: "aviso" },
+};
+
+/** `1 al 3 de diciembre`: el tramo comparado de un mes. */
+function tramo(corte: string | null, periodo: string): string {
+  if (!corte) return periodoLargo(periodo);
+  const dia = Number(corte.slice(8, 10));
+  const mes = periodoLargo(periodo).split(" ")[0];
+  return dia === 1 ? `1 de ${mes}` : `1 al ${dia} de ${mes}`;
+}
 
 export function InteligenciaAgro() {
   const [parametros, setParametros] = useSearchParams();
   const periodo = parametros.get("periodo") ?? periodoActual();
-  const { data, isLoading, error } = useInteligenciaAgro(periodo);
+  const hasta = parametros.get("hasta");
+  const { data, isLoading, error } = useInteligenciaAgro(periodo, hasta);
+  const devoluciones = data?.alertas.filter((alerta) => alerta.tipo === "devolucion_neta") ?? [];
   const suspendidos = data?.alertas.filter((alerta) => alerta.tipo === "suspendio") ?? [];
   const disminuyeron = data?.alertas.filter((alerta) => alerta.tipo === "disminuyo") ?? [];
 
@@ -25,6 +47,23 @@ export function InteligenciaAgro() {
             onChange={(evento) => {
               const siguientes = new URLSearchParams(parametros);
               siguientes.set("periodo", evento.target.value);
+              siguientes.delete("hasta");
+              setParametros(siguientes, { replace: true });
+            }}
+          />
+        </label>
+        <label className="filtros__campo">
+          <span>Corte</span>
+          <input
+            className="campo__control"
+            type="date"
+            value={hasta ?? ""}
+            min={`${periodo}-01`}
+            max={finDeMes(periodo) ?? undefined}
+            onChange={(evento) => {
+              const siguientes = new URLSearchParams(parametros);
+              if (evento.target.value) siguientes.set("hasta", evento.target.value);
+              else siguientes.delete("hasta");
               setParametros(siguientes, { replace: true });
             }}
           />
@@ -41,26 +80,35 @@ export function InteligenciaAgro() {
         <>
           <section className="inteligencia__encabezado">
             <div>
-              <p className="inteligencia__eyebrow">Comparación mensual</p>
+              <p className="inteligencia__eyebrow">Comparación al mismo día</p>
               <h2>Prioridades para {periodoLargo(periodo)}</h2>
               <p className="suave">
-                Frente a {periodoLargo(data.periodo_anterior)}, ordenadas para
-                convertir señales de compra en acciones comerciales.
+                Del {tramo(data.fecha_corte, data.periodo)} frente al{" "}
+                {tramo(data.fecha_corte_anterior, data.periodo_anterior)}: cada cliente se
+                compara con lo que llevaba comprado a la misma altura del mes pasado.
               </p>
             </div>
           </section>
 
           <section className="rejilla rejilla--indicadores" aria-label="Prioridades">
+            {devoluciones.length > 0 ? (
+              <Indicador
+                etiqueta="Devoluciones netas"
+                valor={devoluciones.length}
+                nota="Devolvieron más de lo que compraron en el corte."
+                tono="peligro"
+              />
+            ) : null}
             <Indicador
               etiqueta="Clientes suspendidos"
               valor={suspendidos.length}
-              nota="Contactar primero, antes de perder la relación comercial."
+              nota="Compraban a esta altura del mes pasado y aún no han pedido."
               tono="peligro"
             />
             <Indicador
               etiqueta="Clientes con caída"
               valor={disminuyeron.length}
-              nota="Compran menos de 80 % frente al mes anterior."
+              nota="Llevan menos del 80 % de lo que llevaban al mismo día."
               tono="aviso"
             />
             <Indicador
@@ -79,15 +127,19 @@ export function InteligenciaAgro() {
 
           <Tarjeta
             titulo="1. Recuperación prioritaria"
-            descripcion="Clientes con mayor riesgo de pérdida, ordenados por venta histórica."
+            descripcion="Primero devoluciones, luego suspendidos y caídas; dentro de cada señal, por lo que compraban."
           >
-            <ListaAlertas alertas={data.alertas.slice(0, 12)} />
+            <ListaAlertas
+              alertas={data.alertas.slice(0, 12)}
+              corte={data.fecha_corte}
+              corteAnterior={data.fecha_corte_anterior}
+            />
           </Tarjeta>
 
           <div className="inteligencia__dos-columnas">
             <Tarjeta
               titulo="2. Productos por recuperar"
-              descripcion="Llévelos a la próxima conversación con cada cliente."
+              descripcion="Comprados hasta el mismo día del mes pasado y ausentes de este."
             >
               {data.productos_no_solicitados.length === 0 ? (
                 <Vacio titulo="Sin productos pendientes de recuperar" />
@@ -98,6 +150,7 @@ export function InteligenciaAgro() {
                       <span>
                         <strong>{item.cliente}</strong>
                         <span className="suave"> · {item.producto}</span>
+                        <small className="inteligencia__accion-breve">{item.accion}</small>
                       </span>
                       <strong className="empujar numero">
                         {dinero(item.venta_anterior)}
@@ -148,31 +201,77 @@ export function InteligenciaAgro() {
   );
 }
 
-function ListaAlertas({ alertas }: { alertas: AlertaComercial[] }) {
-  if (alertas.length === 0) return <Vacio titulo="Sin disminuciones detectadas" />;
+function ListaAlertas({
+  alertas,
+  corte,
+  corteAnterior,
+}: {
+  alertas: AlertaComercial[];
+  corte: string | null;
+  corteAnterior: string | null;
+}) {
+  if (alertas.length === 0) return <Vacio titulo="Sin señales de riesgo en este corte" />;
+  const dia = corte ? Number(corte.slice(8, 10)) : null;
+  const diaAnterior = corteAnterior ? Number(corteAnterior.slice(8, 10)) : null;
 
   return (
     <div className="tabla-envoltorio">
-      <table className="tabla">
+      <table className="tabla inteligencia__alertas">
         <thead>
           <tr>
             <th>Señal</th>
             <th>Cliente</th>
-            <th className="numero">Mes anterior</th>
-            <th className="numero">Mes actual</th>
+            <th className="numero">
+              {diaAnterior ? `Al día ${diaAnterior}, mes anterior` : "Mes anterior"}
+            </th>
+            <th className="numero">{dia ? `Al día ${dia}, este mes` : "Mes actual"}</th>
             <th>Acción sugerida</th>
           </tr>
         </thead>
         <tbody>
-          {alertas.map((alerta) => (
-            <tr key={`${alerta.tipo}-${alerta.cliente}`}>
-              <td>{alerta.tipo === "suspendio" ? "Suspendió" : "Disminuyó"}</td>
-              <th scope="row">{alerta.cliente}</th>
-              <td className="numero">{dinero(alerta.venta_anterior)}</td>
-              <td className="numero">{dinero(alerta.venta_actual)}</td>
-              <td>{alerta.detalle}</td>
-            </tr>
-          ))}
+          {alertas.map((alerta) => {
+            const senal = NOMBRE_SENAL[alerta.tipo] ?? { texto: alerta.tipo, tono: "neutro" };
+            return (
+              <tr key={`${alerta.tipo}-${alerta.cliente}`}>
+                <td>
+                  <span className={`semaforo semaforo--${senal.tono}`}>{senal.texto}</span>
+                </td>
+                <th scope="row">
+                  {alerta.cliente}
+                  <small className="inteligencia__cliente-meta">
+                    {alerta.vendedor ? `Vendedor: ${alerta.vendedor}` : "Sin vendedor"}
+                    {alerta.ultima_compra
+                      ? ` · última compra ${fecha(alerta.ultima_compra)}`
+                      : null}
+                    {alerta.ritmo_dias
+                      ? alerta.ritmo_dias === 1
+                        ? " · compra a diario"
+                        : ` · compra cada ${alerta.ritmo_dias} días`
+                      : null}
+                  </small>
+                </th>
+                <td className="numero">{dinero(alerta.venta_anterior)}</td>
+                <td className={`numero${alerta.venta_actual.startsWith("-") ? " negativo" : ""}`}>
+                  {dinero(alerta.venta_actual)}
+                </td>
+                <td className="inteligencia__accion">
+                  <p>{alerta.accion}</p>
+                  {alerta.productos.length > 0 ? (
+                    <ul className="inteligencia__productos">
+                      {alerta.productos.map((producto) => (
+                        <li key={producto.producto}>
+                          <span>{producto.producto}</span>
+                          <span className="numero suave">
+                            {dinero(producto.venta_anterior)} → {dinero(producto.venta_actual)}
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : null}
+                </td>
+              </tr>
+            );
+          })}
         </tbody>
       </table>
     </div>
