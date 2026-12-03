@@ -70,6 +70,8 @@ class RespuestaInteligencia(EsquemaBase):
     fecha_corte_anterior: date | None = None
     disponible: bool
     mensaje: str | None = None
+    #: Totales reales por tipo de señal; las listas van recortadas a 100.
+    conteo_alertas: dict[str, int] = Field(default_factory=dict)
     alertas: list[AlertaComercial]
     productos_no_solicitados: list[AlertaComercial]
     oportunidades: list[OportunidadComercial]

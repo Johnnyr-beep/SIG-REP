@@ -31,9 +31,11 @@ export function InteligenciaAgro() {
   const periodo = parametros.get("periodo") ?? periodoActual();
   const hasta = parametros.get("hasta");
   const { data, isLoading, error } = useInteligenciaAgro(periodo, hasta);
-  const devoluciones = data?.alertas.filter((alerta) => alerta.tipo === "devolucion_neta") ?? [];
-  const suspendidos = data?.alertas.filter((alerta) => alerta.tipo === "suspendio") ?? [];
-  const disminuyeron = data?.alertas.filter((alerta) => alerta.tipo === "disminuyo") ?? [];
+  const conteo = (tipo: string) =>
+    data?.conteo_alertas[tipo] ?? data?.alertas.filter((alerta) => alerta.tipo === tipo).length ?? 0;
+  const devoluciones = conteo("devolucion_neta");
+  const suspendidos = conteo("suspendio");
+  const disminuyeron = conteo("disminuyo");
 
   return (
     <div className="pila">
@@ -91,29 +93,29 @@ export function InteligenciaAgro() {
           </section>
 
           <section className="rejilla rejilla--indicadores" aria-label="Prioridades">
-            {devoluciones.length > 0 ? (
+            {devoluciones > 0 ? (
               <Indicador
                 etiqueta="Devoluciones netas"
-                valor={devoluciones.length}
+                valor={devoluciones}
                 nota="Devolvieron más de lo que compraron en el corte."
                 tono="peligro"
               />
             ) : null}
             <Indicador
               etiqueta="Clientes suspendidos"
-              valor={suspendidos.length}
+              valor={suspendidos}
               nota="Compraban a esta altura del mes pasado y aún no han pedido."
               tono="peligro"
             />
             <Indicador
               etiqueta="Clientes con caída"
-              valor={disminuyeron.length}
+              valor={disminuyeron}
               nota="Llevan menos del 80 % de lo que llevaban al mismo día."
               tono="aviso"
             />
             <Indicador
               etiqueta="Productos por recuperar"
-              valor={data.productos_no_solicitados.length}
+              valor={conteo("producto_no_solicitado")}
               nota="Antes comprados, ahora ausentes del pedido."
               tono="aviso"
             />

@@ -65,6 +65,8 @@ export interface RespuestaInteligencia {
   fecha_corte_anterior: string | null;
   disponible: boolean;
   mensaje: string | null;
+  /** Totales reales por `tipo`; `alertas` y `productos_no_solicitados` van recortadas. */
+  conteo_alertas: Record<string, number>;
   alertas: AlertaComercial[];
   productos_no_solicitados: AlertaComercial[];
   oportunidades: OportunidadComercial[];

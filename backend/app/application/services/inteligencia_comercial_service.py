@@ -185,6 +185,12 @@ class InteligenciaComercialService:
 
         suspendidos = sum(1 for a in alertas if a.tipo == "suspendio")
         devoluciones = sum(1 for a in alertas if a.tipo == "devolucion_neta")
+        conteo = {
+            "devolucion_neta": devoluciones,
+            "suspendio": suspendidos,
+            "disminuyo": len(alertas) - suspendidos - devoluciones,
+            "producto_no_solicitado": len(productos),
+        }
         recomendaciones = [
             RecomendacionComercial(
                 prioridad="alta",
@@ -221,6 +227,7 @@ class InteligenciaComercialService:
             fecha_corte_anterior=corte_anterior,
             disponible=True,
             mensaje=None,
+            conteo_alertas=conteo,
             alertas=alertas[:LIMITE],
             productos_no_solicitados=productos[:LIMITE],
             oportunidades=oportunidades,

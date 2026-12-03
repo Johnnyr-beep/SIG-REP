@@ -681,7 +681,7 @@ contra el plan de centro no tiene vara). Esto aplica también a
 ```
 GET /agro/inteligencia?periodo=2026-12[&hasta=2026-12-03]
     -> {periodo, periodo_anterior, fecha_corte, fecha_corte_anterior, disponible,
-        alertas, productos_no_solicitados, oportunidades, recomendaciones}
+        conteo_alertas, alertas, productos_no_solicitados, oportunidades, recomendaciones}
 ```
 
 Permiso `PERMISO_AGRO_CONSULTAR_INTELIGENCIA_COMERCIAL`. Compara cada cliente
@@ -704,8 +704,9 @@ compras) y `productos` (los tres de mayor caída, con venta en ambos cortes):
 | `producto_no_solicitado` | Producto comprado en el corte anterior y ausente en el actual. | Ofrecerlo en el próximo pedido; indica si el cliente sigue comprando otras cosas. |
 
 Las alertas se ordenan por tipo (devoluciones, suspendidos, caídas) y dentro de
-cada uno por lo que el cliente compraba. Las `recomendaciones` anteponen
-"Revisar devoluciones" cuando existen.
+cada uno por lo que el cliente compraba; las listas van recortadas a 100 y
+`conteo_alertas` publica el total real por `tipo`. Las `recomendaciones`
+anteponen "Revisar devoluciones" cuando existen.
 
 ### Presupuesto
 

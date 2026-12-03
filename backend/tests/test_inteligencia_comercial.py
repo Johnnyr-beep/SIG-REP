@@ -118,6 +118,7 @@ def test_devolucion_neta_y_accion_con_vendedor(sesion: Session) -> None:
     assert alerta.vendedor == "VENDEDOR X"
     assert "VENDEDOR X" in alerta.accion
     assert alerta.productos[0].producto == "PRODUCTO A"
+    assert respuesta.conteo_alertas["devolucion_neta"] == 1
     assert respuesta.recomendaciones[0].titulo == "Revisar devoluciones"
 
 
