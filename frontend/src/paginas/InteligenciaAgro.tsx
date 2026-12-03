@@ -26,16 +26,45 @@ function tramo(corte: string | null, periodo: string): string {
   return dia === 1 ? `1 de ${mes}` : `1 al ${dia} de ${mes}`;
 }
 
+/** Lleva la vista al bloque y lo resalta un instante para que se vea adónde llegó. */
+function irAlBloque(id: string) {
+  // Tras un cambio de filtro el bloque se vuelve a pintar; esperar un cuadro.
+  window.requestAnimationFrame(() => {
+    const bloque = document.getElementById(id);
+    if (!bloque) return;
+    bloque.scrollIntoView({ behavior: "smooth", block: "start" });
+    bloque.classList.add("gerencial__bloque--resaltado");
+    window.setTimeout(() => bloque.classList.remove("gerencial__bloque--resaltado"), 1800);
+  });
+}
+
+const FILAS_SIN_FILTRO = 12;
+const FILAS_CON_FILTRO = 40;
+
 export function InteligenciaAgro() {
   const [parametros, setParametros] = useSearchParams();
   const periodo = parametros.get("periodo") ?? periodoActual();
   const hasta = parametros.get("hasta");
+  const senal = parametros.get("senal");
   const { data, isLoading, error } = useInteligenciaAgro(periodo, hasta);
   const conteo = (tipo: string) =>
     data?.conteo_alertas[tipo] ?? data?.alertas.filter((alerta) => alerta.tipo === tipo).length ?? 0;
   const devoluciones = conteo("devolucion_neta");
   const suspendidos = conteo("suspendio");
   const disminuyeron = conteo("disminuyo");
+  const alertasVisibles = senal
+    ? (data?.alertas.filter((alerta) => alerta.tipo === senal) ?? []).slice(0, FILAS_CON_FILTRO)
+    : (data?.alertas ?? []).slice(0, FILAS_SIN_FILTRO);
+
+  /** La tarjeta de una señal filtra la tabla a esa señal y lleva hasta ella;
+   * pulsarla de nuevo quita el filtro. */
+  const verSenal = (tipo: string) => {
+    const siguientes = new URLSearchParams(parametros);
+    if (senal === tipo) siguientes.delete("senal");
+    else siguientes.set("senal", tipo);
+    setParametros(siguientes, { replace: true });
+    irAlBloque("comercial-alertas");
+  };
 
   return (
     <div className="pila">
@@ -50,6 +79,7 @@ export function InteligenciaAgro() {
               const siguientes = new URLSearchParams(parametros);
               siguientes.set("periodo", evento.target.value);
               siguientes.delete("hasta");
+              siguientes.delete("senal");
               setParametros(siguientes, { replace: true });
             }}
           />
@@ -99,6 +129,8 @@ export function InteligenciaAgro() {
                 valor={devoluciones}
                 nota="Devolvieron más de lo que compraron en el corte."
                 tono="peligro"
+                alHacerClic={() => verSenal("devolucion_neta")}
+                activo={senal === "devolucion_neta"}
               />
             ) : null}
             <Indicador
@@ -106,33 +138,55 @@ export function InteligenciaAgro() {
               valor={suspendidos}
               nota="Compraban a esta altura del mes pasado y aún no han pedido."
               tono="peligro"
+              alHacerClic={() => verSenal("suspendio")}
+              activo={senal === "suspendio"}
             />
             <Indicador
               etiqueta="Clientes con caída"
               valor={disminuyeron}
               nota="Llevan menos del 80 % de lo que llevaban al mismo día."
               tono="aviso"
+              alHacerClic={() => verSenal("disminuyo")}
+              activo={senal === "disminuyo"}
             />
             <Indicador
               etiqueta="Productos por recuperar"
               valor={conteo("producto_no_solicitado")}
               nota="Antes comprados, ahora ausentes del pedido."
               tono="aviso"
+              alHacerClic={() => irAlBloque("comercial-productos")}
             />
             <Indicador
               etiqueta="Oportunidades"
               valor={data.oportunidades.length}
               nota="Productos con demanda que aún no compra ese cliente."
               tono="exito"
+              alHacerClic={() => irAlBloque("comercial-oportunidades")}
             />
           </section>
 
           <Tarjeta
-            titulo="1. Recuperación prioritaria"
-            descripcion="Primero devoluciones, luego suspendidos y caídas; dentro de cada señal, por lo que compraban."
+            id="comercial-alertas"
+            titulo={
+              senal
+                ? `1. Recuperación prioritaria · ${NOMBRE_SENAL[senal]?.texto ?? senal}`
+                : "1. Recuperación prioritaria"
+            }
+            descripcion={
+              senal
+                ? `${alertasVisibles.length} de ${conteo(senal)} clientes con esta señal, por lo que compraban.`
+                : "Primero devoluciones, luego suspendidos y caídas; dentro de cada señal, por lo que compraban."
+            }
+            acciones={
+              senal ? (
+                <button type="button" className="boton" onClick={() => verSenal(senal)}>
+                  Ver todas las señales
+                </button>
+              ) : undefined
+            }
           >
             <ListaAlertas
-              alertas={data.alertas.slice(0, 12)}
+              alertas={alertasVisibles}
               corte={data.fecha_corte}
               corteAnterior={data.fecha_corte_anterior}
             />
@@ -140,6 +194,7 @@ export function InteligenciaAgro() {
 
           <div className="inteligencia__dos-columnas">
             <Tarjeta
+              id="comercial-productos"
               titulo="2. Productos por recuperar"
               descripcion="Comprados hasta el mismo día del mes pasado y ausentes de este."
             >
@@ -164,6 +219,7 @@ export function InteligenciaAgro() {
             </Tarjeta>
 
             <Tarjeta
+              id="comercial-oportunidades"
               titulo="3. Oportunidades de venta"
               descripcion="Productos que ya tienen demanda en otros clientes."
             >

@@ -376,6 +376,8 @@ export function Indicador({
   pista,
   tono,
   tamano = "grande",
+  alHacerClic,
+  activo = false,
 }: {
   etiqueta: string;
   valor: ReactNode;
@@ -385,9 +387,21 @@ export function Indicador({
   /** «mediano» para cifras largas —un peso de doce dígitos— que no caben
    * en el tamaño por defecto sin partirse en dos líneas. */
   tamano?: "grande" | "mediano";
+  /** Con un manejador la tarjeta es un botón: lleva a la novedad que resume. */
+  alHacerClic?: () => void;
+  /** Marca la tarjeta cuyo filtro está aplicado. */
+  activo?: boolean;
 }) {
-  return (
-    <div className={`indicador${tono ? ` indicador--${tono}` : ""}`}>
+  const clase = [
+    "indicador",
+    tono ? `indicador--${tono}` : "",
+    alHacerClic ? "indicador--accionable" : "",
+    activo ? "indicador--activo" : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
+  const contenido = (
+    <>
       <span className="indicador__etiqueta">
         {etiqueta}
         {pista ? <Pista etiqueta={etiqueta}>{pista}</Pista> : null}
@@ -398,8 +412,16 @@ export function Indicador({
         {valor}
       </span>
       {nota ? <span className="indicador__nota">{nota}</span> : null}
-    </div>
+    </>
   );
+  if (alHacerClic) {
+    return (
+      <button type="button" className={clase} onClick={alHacerClic} aria-pressed={activo}>
+        {contenido}
+      </button>
+    );
+  }
+  return <div className={clase}>{contenido}</div>;
 }
 
 /** Texto auxiliar para las notas: «— » cuando no hay dato que comparar. */
