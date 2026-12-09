@@ -28,7 +28,18 @@ from datetime import datetime
 from decimal import Decimal
 from typing import Any
 
-from sqlalchemy import JSON, Boolean, Index, Integer, Numeric, String, Text, UniqueConstraint
+from sqlalchemy import (
+    JSON,
+    Boolean,
+    Index,
+    Integer,
+    Numeric,
+    String,
+    Text,
+    UniqueConstraint,
+    false,
+    true,
+)
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.db import Base
@@ -51,7 +62,9 @@ class PorcicolaRaw(Base):
     #: del formato que cada endpoint usa para su fecha.
     event_date: Mapped[str | None] = mapped_column(String(10))
     last_modified: Mapped[str | None] = mapped_column(String(32))
-    is_deleted: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    is_deleted: Mapped[bool] = mapped_column(
+        Boolean, default=False, nullable=False, server_default=false()
+    )
     payload: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False)
     loaded_at: Mapped[datetime] = mapped_column(UtcDateTime, default=ahora_utc, nullable=False)
 
@@ -66,8 +79,8 @@ class PorcicolaCorridaEtl(Base):
     mode: Mapped[str] = mapped_column(String(16), nullable=False)
     start_date: Mapped[str | None] = mapped_column(String(10))
     end_date: Mapped[str | None] = mapped_column(String(10))
-    rows: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
-    ok: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    rows: Mapped[int] = mapped_column(Integer, default=0, nullable=False, server_default="0")
+    ok: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False, server_default=true())
     error: Mapped[str | None] = mapped_column(Text)
     started_at: Mapped[datetime] = mapped_column(UtcDateTime, default=ahora_utc, nullable=False)
     finished_at: Mapped[datetime | None] = mapped_column(UtcDateTime)
