@@ -55,7 +55,7 @@ from app.infrastructure.models.agro_costos import (
     AgroUltimoCostoEntrada,
 )
 from app.infrastructure.models.agro_dimensiones import AgroDimension
-from app.infrastructure.models.agro_venta import AgroVentaLinea
+from app.infrastructure.models.agro_venta import AgroVentaLinea, solo_venta
 from app.infrastructure.models.agro_vocabulario import TipoDimension, normalizar_clave
 from app.infrastructure.models.mixins import ahora_utc
 from app.schemas.agro import (
@@ -267,7 +267,7 @@ class AgroCostosService:
             .where(
                 AgroVentaLinea.fecha >= desde,
                 AgroVentaLinea.fecha <= hasta,
-                AgroVentaLinea.es_impuesto.is_(False),
+                solo_venta(),
                 func.upper(tipo.c.nombre).not_in(TIPOS_SIN_INVENTARIO),
             )
             .group_by(item.id, item.clave, centro.c.id, centro.c.clave)
@@ -518,7 +518,7 @@ class AgroCostosService:
                 .where(
                     AgroVentaLinea.fecha >= desde,
                     AgroVentaLinea.fecha <= hasta,
-                    AgroVentaLinea.es_impuesto.is_(False),
+                    solo_venta(),
                 )
                 .group_by(AgroVentaLinea.item_id)
             )

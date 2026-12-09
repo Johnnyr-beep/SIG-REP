@@ -51,11 +51,13 @@ from decimal import Decimal
 from sqlalchemy import (
     BigInteger,
     Boolean,
+    ColumnElement,
     Date,
     ForeignKey,
     Index,
     Integer,
     String,
+    and_,
 )
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -129,6 +131,17 @@ class AgroVentaLinea(Base):
     #: `JOIN`.
     es_impuesto: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
 
+    #: **La bandera del obsequio.** `True` = la línea entregó producto sin
+    #: cobrar: `ValorBruto = 0` y `ValorSubtotal = 0` con cantidad o kilos. En
+    #: pesos ya sumaba cero, pero sus kilos, su cantidad, su cliente y sobre
+    #: todo su **costo** sí entraban: inflaban los kilos y hundían el margen de
+    #: productos que se regalaron. Se guarda marcada para conciliar con el
+    #: origen y **no suma en ningún reporte de venta**; su lectura gerencial
+    #: vive en `/agro/obsequios`. Ver `solo_venta()`.
+    es_obsequio: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default="0", nullable=False
+    )
+
     # ── Medidas ───────────────────────────────────────────────────────────────
 
     #: `CantidadInv`: unidades del ítem. No son kilos; los kilos van aparte.
@@ -175,3 +188,14 @@ class AgroVentaLinea(Base):
 
     def __repr__(self) -> str:  # pragma: no cover - ayuda de depuración
         return f"<AgroVentaLinea {self.fecha} centro={self.centro_id} {self.total_neto}>"
+
+
+def solo_venta() -> ColumnElement[bool]:
+    """El `WHERE` que deja **solo la venta**: ni impuesto ni obsequio.
+
+    Toda consulta que agregue `agro_venta_lineas` para reportar pasa por aquí.
+    Si el criterio estuviera repetido en cada método, la primera copia que se
+    quedara sin una de las dos banderas publicaría recaudo de terceros o
+    producto regalado como venta sin que nada fallara.
+    """
+    return and_(AgroVentaLinea.es_impuesto.is_(False), AgroVentaLinea.es_obsequio.is_(False))

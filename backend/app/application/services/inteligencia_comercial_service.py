@@ -29,7 +29,7 @@ from app.application.services.periodos import (
 )
 from app.domain.calendario import dias_del_mes
 from app.infrastructure.models.agro_dimensiones import AgroDimension
-from app.infrastructure.models.agro_venta import AgroVentaLinea
+from app.infrastructure.models.agro_venta import AgroVentaLinea, solo_venta
 from app.schemas.inteligencia import (
     AlertaComercial,
     OportunidadComercial,
@@ -328,7 +328,7 @@ class InteligenciaComercialService:
             .where(
                 AgroVentaLinea.fecha >= desde,
                 AgroVentaLinea.fecha <= hasta,
-                ~AgroVentaLinea.es_impuesto,
+                solo_venta(),
             )
             .group_by(AgroVentaLinea.cliente_id, AgroVentaLinea.item_id)
         )
@@ -367,7 +367,7 @@ class InteligenciaComercialService:
             .where(
                 AgroVentaLinea.fecha >= desde_ritmo,
                 AgroVentaLinea.fecha <= corte,
-                ~AgroVentaLinea.es_impuesto,
+                solo_venta(),
                 AgroVentaLinea.cliente_id.in_(list(clientes) or [-1]),
             )
             .group_by(AgroVentaLinea.cliente_id, AgroVentaLinea.fecha, AgroVentaLinea.vendedor_id)

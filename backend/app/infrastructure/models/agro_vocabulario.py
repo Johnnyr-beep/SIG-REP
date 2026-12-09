@@ -43,6 +43,7 @@ from __future__ import annotations
 
 import re
 import unicodedata
+from decimal import Decimal
 from enum import StrEnum
 
 
@@ -281,6 +282,21 @@ def es_impuesto(tipo_item: object) -> bool:
     real.
     """
     return normalizar_clave(TipoDimension.TIPO_ITEM, tipo_item) == TIPO_ITEM_IMPUESTO
+
+
+def es_obsequio(
+    valor_bruto: Decimal, valor_subtotal: Decimal, cantidad_inv: Decimal, kilos_total: Decimal
+) -> bool:
+    """¿Esta fila entregó producto sin cobrarlo?
+
+    SIESA no marca el obsequio en la venta: llega como una línea normal con
+    `ValorBruto = 0` y `ValorSubtotal = 0` pero con cantidad o kilos (y casi
+    siempre con costo). Medido en nov–dic 2026: esas filas coinciden una a
+    una con `/ventas/obsequios`. Una línea con valor cero **y** cantidad cero
+    no es obsequio, es ruido del origen, y no se marca: no suma nada.
+    No hay descuentos del 100 %: `ValorBruto > 0` siempre es venta.
+    """
+    return valor_bruto == 0 and valor_subtotal == 0 and (cantidad_inv > 0 or kilos_total > 0)
 
 
 def _a_texto(valor: object) -> str:

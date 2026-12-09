@@ -81,7 +81,7 @@ from app.infrastructure.fuentes.agro_vendedores_clases import obtener_vendedores
 from app.infrastructure.fuentes.agropecuaria import ConfiguracionAgro, ErrorFuenteAgro
 from app.infrastructure.models.agro_dimensiones import AgroDimension
 from app.infrastructure.models.agro_presupuesto_mensual import AgroPptoMensualDetalle
-from app.infrastructure.models.agro_venta import AgroVentaLinea
+from app.infrastructure.models.agro_venta import AgroVentaLinea, solo_venta
 from app.infrastructure.models.agro_vocabulario import (
     DimensionPresupuesto,
     EjeCruce,
@@ -1033,7 +1033,7 @@ class AgroReportesService:
             return {}
 
         criterios: list[ColumnElement[bool]] = [
-            AgroVentaLinea.es_impuesto.is_(False),
+            solo_venta(),
             AgroVentaLinea.periodo_id.in_(list(meses_por_periodo)),
             AgroVentaLinea.fecha <= corte,
         ]
@@ -1715,11 +1715,12 @@ class AgroReportesService:
         """**El único sitio donde se construye el `WHERE` de la venta.**
 
         Que sea uno solo es lo que garantiza que ninguna consulta se olvide de
-        excluir el impuesto: si el filtro estuviera repetido en cada método, la
-        primera copia que se quedara sin él publicaría el recaudo de terceros
-        como venta y el total subiría sin que nada fallara.
+        excluir el impuesto ni el obsequio: si el filtro estuviera repetido en
+        cada método, la primera copia que se quedara sin él publicaría el
+        recaudo de terceros o el producto regalado como venta y el total
+        subiría sin que nada fallara.
         """
-        criterios: list[ColumnElement[bool]] = [AgroVentaLinea.es_impuesto.is_(False)]
+        criterios: list[ColumnElement[bool]] = [solo_venta()]
         if por_periodo and ctx.filtros.desde is None:
             criterios.append(AgroVentaLinea.periodo_id == ctx.periodo.id)
             criterios.append(AgroVentaLinea.fecha <= ctx.fecha_corte)

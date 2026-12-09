@@ -112,6 +112,7 @@ const MENU_AGRO: GrupoNav[] = [
       { ruta: "/agro/venta-diaria", etiqueta: "Venta diaria", icono: "▦", permiso: "PERMISO_AGRO_CONSULTAR_VENTA_DIARIA" },
       { ruta: "/agro/inteligencia", etiqueta: "Inteligencia comercial", icono: "◇", permiso: "PERMISO_AGRO_CONSULTAR_INTELIGENCIA_COMERCIAL" },
       { ruta: "/agro/tat", etiqueta: "Ventas TAT", icono: "▥", permiso: "PERMISO_AGRO_CONSULTAR_TAT" },
+      { ruta: "/agro/obsequios", etiqueta: "Obsequios", icono: "◆", permiso: "PERMISO_AGRO_CONSULTAR_OBSEQUIOS" },
     ],
   },
   {
@@ -262,6 +263,7 @@ const TITULOS: Record<string, string> = {
   "/agro/venta-diaria": "Venta diaria",
   "/agro/inteligencia": "Inteligencia comercial",
   "/agro/tat": "Ventas TAT",
+  "/agro/obsequios": "Obsequios",
   "/agro/presupuesto": "Presupuesto",
   "/agro/calendario": "Días hábiles",
   "/agro/items-por-unidad": "Ítems por unidad",

@@ -93,6 +93,7 @@ def anio_con_tres_meses(sesion: Session) -> Session:
         kilos: str,
         *,
         impuesto: bool = False,
+        obsequio: bool = False,
     ) -> None:
         sesion.add(
             AgroVentaLinea(
@@ -115,6 +116,7 @@ def anio_con_tres_meses(sesion: Session) -> Session:
                 cantidad_inv=D("1"),
                 lineas_facturadas=1,
                 es_impuesto=impuesto,
+                es_obsequio=obsequio,
             )
         )
 
@@ -143,6 +145,8 @@ def anio_con_tres_meses(sesion: Session) -> Session:
     agosto = obtener_o_crear_periodo(sesion, f"{ANIO}-08")
     vender(junio.id, planta, date(ANIO, 6, 9), "99999", "999", impuesto=True)
     vender(agosto.id, planta, date(ANIO, 8, 25), "88888", "888")
+    # Obsequio de junio: valor cero con 777 kg regalados. No es venta ni kilos.
+    vender(junio.id, planta, date(ANIO, 6, 12), "0", "777", obsequio=True)
 
     sesion.flush()
     assert monteria.id is not None
@@ -208,6 +212,7 @@ def test_el_impuesto_no_entra_en_ningun_mes(anio_con_tres_meses: Session) -> Non
     La agregación anual no pasa por `_filtros_base` —su `WHERE` es de un solo
     período— y por eso hay que fijar aquí que no se le olvidó el impuesto: son
     99.999 pesos de recaudo de terceros esperando a colarse como venta de junio.
+    Lo mismo para el obsequio: 777 kg regalados que no son kilos vendidos.
     """
     planta = _fila(_serie(anio_con_tres_meses), PLANTA)
 

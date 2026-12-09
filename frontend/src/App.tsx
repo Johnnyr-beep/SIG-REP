@@ -20,6 +20,7 @@ import { IngestaAgro } from "@/paginas/IngestaAgro";
 import { InteligenciaAgro } from "@/paginas/InteligenciaAgro";
 import { InteligenciaGerencialAgro } from "@/paginas/InteligenciaGerencialAgro";
 import { InteligenciaGerencialCarnes } from "@/paginas/InteligenciaGerencialCarnes";
+import { ObsequiosAgro } from "@/paginas/ObsequiosAgro";
 import { PresupuestoAgro } from "@/paginas/PresupuestoAgro";
 import { ReportesVentasAgro } from "@/paginas/ReportesVentasAgro";
 import { CostosMargenAgro } from "@/paginas/CostosMargenAgro";
@@ -325,6 +326,7 @@ export function App() {
               <Route path="ingesta" element={<AccesoModulo permiso="PERMISO_AGRO_CONSULTAR_INGESTA"><IngestaAgro /></AccesoModulo>} />
               <Route path="inteligencia" element={<AccesoModulo permiso="PERMISO_AGRO_CONSULTAR_INTELIGENCIA_COMERCIAL"><InteligenciaAgro /></AccesoModulo>} />
               {esAgro ? <Route path="tat" element={<AccesoModulo permiso="PERMISO_AGRO_CONSULTAR_TAT"><VentasTat /></AccesoModulo>} /> : null}
+              {esAgro ? <Route path="obsequios" element={<AccesoModulo permiso="PERMISO_AGRO_CONSULTAR_OBSEQUIOS"><ObsequiosAgro /></AccesoModulo>} /> : null}
             </Route>
           </>
         ) : (

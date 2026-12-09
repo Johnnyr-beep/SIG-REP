@@ -946,6 +946,96 @@ textarea {
   color: var(--peligro);
 }
 
+/* ── Obsequios ───────────────────────────────────────────────────────────── */
+
+/* Una barra plana, sin texto encima: el número va en su celda y la barra solo
+   da el peso relativo de un vistazo. */
+.obsequios__barra {
+  width: 100%;
+  min-width: 6rem;
+  height: 6px;
+  overflow: hidden;
+  background: var(--superficie-2);
+  border-radius: 999px;
+}
+
+.obsequios__barra span {
+  display: block;
+  height: 100%;
+  background: var(--acento);
+  border-radius: inherit;
+  transition: width 0.4s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.obsequios__meses tbody tr.suave th,
+.obsequios__meses tbody tr.suave td {
+  color: var(--texto-tenue);
+}
+
+.obsequios__ranking {
+  display: grid;
+  gap: 0;
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+.obsequios__ranking li {
+  display: grid;
+  grid-template-columns: 1.6rem minmax(0, 1fr);
+  gap: var(--espacio-3);
+  align-items: start;
+  padding: var(--espacio-3) var(--espacio-4);
+  border-bottom: 1px solid var(--borde);
+}
+
+.obsequios__ranking li:last-child {
+  border-bottom: 0;
+}
+
+.obsequios__posicion {
+  padding-top: 1px;
+  color: var(--texto-tenue);
+  font-weight: 700;
+  font-size: 0.78rem;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.obsequios__ranking-cuerpo {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+}
+
+.obsequios__ranking-linea {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--espacio-3);
+  font-size: 0.86rem;
+}
+
+.obsequios__ranking-linea strong:first-child {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.obsequios__ranking small {
+  font-size: 0.74rem;
+}
+
+.obsequios__detalle {
+  max-height: 32rem;
+  overflow: auto;
+}
+
+.obsequios__nota {
+  padding: var(--espacio-3) var(--espacio-4);
+  margin: 0;
+  font-size: 0.8rem;
+}
+
 /* ── Inteligencia gerencial ─────────────────────────────────────────────── */
 
 /* El estado general es la primera lectura de la pantalla: un bloque teñido

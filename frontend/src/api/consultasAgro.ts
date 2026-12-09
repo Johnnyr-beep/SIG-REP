@@ -54,6 +54,7 @@ import type {
   ResultadoCargaAgro,
   ResultadoCapturaCostosAgro,
   ResultadoImportacionComercial,
+  ResumenObsequios,
   ServicioMensual,
 } from "./tiposAgro";
 
@@ -165,6 +166,29 @@ export const clavesAgro = {
   // bloque, porque mapean canales del Excel y no combinaciones de bloque.
   canalesMapeosMensual: ["agro", "presupuesto-mensual", "canales", "mapeos"] as const,
 };
+
+export interface FiltrosObsequios {
+  periodo_inicio: string;
+  periodo_fin: string;
+  centro: string | null;
+}
+
+/** Obsequios a clientes, a costo, agregados por mes, ítem, cliente y centro.
+ * Consulta SIESA en vivo: el tiempo de espera es mayor que el de las lecturas
+ * a la base propia. */
+export function useObsequiosAgro(filtros: FiltrosObsequios): UseQueryResult<ResumenObsequios> {
+  return useQuery({
+    queryKey: ["agro", "obsequios", filtros] as const,
+    queryFn: () =>
+      peticion<ResumenObsequios>("/agro/obsequios", {
+        parametros: { ...filtros },
+        timeoutMs: 60_000,
+      }),
+    enabled: Boolean(filtros.periodo_inicio && filtros.periodo_fin),
+    staleTime: 5 * 60_000,
+    retry: false,
+  });
+}
 
 /** Señales comerciales del mes frente al anterior, ambos cortados al mismo día. */
 export function useInteligenciaAgro(

@@ -20,6 +20,73 @@
 
 import type { Medida, Semaforo } from "./tipos";
 
+// ── Obsequios ────────────────────────────────────────────────────────────────
+// Lo entregado a clientes sin cobrar, a **costo**. `kilos` y `unidades` van
+// separados porque la unidad del ítem decide a cuál suma; `porcentaje_venta`
+// es fracción contra la venta facturada del mismo rango y centro.
+
+export interface CentroObsequios {
+  clave: string;
+  nombre: string;
+}
+
+export interface FilaObsequiosMes {
+  periodo: string;
+  costo: string;
+  kilos: string;
+  unidades: string;
+  clientes: number;
+  items: number;
+  venta: string | null;
+  porcentaje_venta: string | null;
+}
+
+export interface FilaObsequiosRanking {
+  clave: string;
+  nombre: string;
+  unidad: string | null;
+  costo: string;
+  kilos: string;
+  unidades: string;
+  /** Clientes distintos en el ranking de ítems; ítems distintos en el de clientes. */
+  contrapartes: number;
+  participacion: string;
+}
+
+export interface FilaObsequiosDetalle {
+  periodo: string;
+  item: string;
+  descripcion: string;
+  unidad: string;
+  nit: string;
+  cliente: string;
+  centro: string;
+  centro_nombre: string;
+  cantidad: string;
+  costo: string;
+}
+
+export interface ResumenObsequios {
+  periodo_inicio: string;
+  periodo_fin: string;
+  centro: string | null;
+  centros: CentroObsequios[];
+  total_costo: string;
+  total_kilos: string;
+  total_unidades: string;
+  clientes: number;
+  items: number;
+  venta: string | null;
+  porcentaje_venta: string | null;
+  /** Meses sin venta ingerida; su costo no entra en `porcentaje_venta`. */
+  meses_sin_venta: number;
+  por_mes: FilaObsequiosMes[];
+  por_item: FilaObsequiosRanking[];
+  por_cliente: FilaObsequiosRanking[];
+  por_centro: FilaObsequiosRanking[];
+  detalle: FilaObsequiosDetalle[];
+}
+
 export interface ProductoAfectado {
   producto: string;
   venta_anterior: string;

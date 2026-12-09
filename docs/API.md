@@ -555,6 +555,14 @@ es venta, es recaudo a nombre de terceros. Se guarda —no se descarta— para p
 conciliar con el origen, y lo que se excluyó se publica en `conciliacion` de
 cada reporte. Sumado a la venta publicada da el total bruto del origen.
 
+Lo mismo vale para el **obsequio**: SIESA no lo marca, llega como una línea con
+`ValorBruto = 0` y `ValorSubtotal = 0` pero con cantidad o kilos y con costo. En
+pesos ya sumaba cero, pero sus kilos, su cliente y su **costo** entraban y
+hundían el margen del producto regalado. Desde la migración 0027 se guarda con
+`es_obsequio = true` y **queda fuera de todos los reportes de venta** (kilos,
+cantidad, costo, clientes); se analiza en `GET /agro/obsequios`. Una línea con
+valor cero **y** cantidad cero no es obsequio y no se marca: no suma nada.
+
 **4. Los indicadores que dependen del presupuesto viajan vacíos en los ejes que
 no se presupuestan** —`cliente`, `grupo` y `tipo_item`—. Eso es información, no
 un hueco por cargar: dice que ahí no hay meta contra la que medir.
@@ -893,6 +901,37 @@ como kilo lo decide el negocio con esta marca
 `GET` lista los candidatos: los que SIESA mide en una UM distinta de kilos
 según `agro_items_siesa` y los ya marcados, con las unidades y los kilos que
 SIESA les asignó en el rango (90 días por defecto) y su cociente.
+
+### Obsequios
+
+```
+GET /agro/obsequios?periodo_inicio=2026-01&periodo_fin=2026-12[&centro=301]
+    -> {periodo_inicio, periodo_fin, centro, centros, total_costo, total_kilos,
+        total_unidades, clientes, items, venta, porcentaje_venta, meses_sin_venta,
+        por_mes, por_item, por_cliente, por_centro, detalle}
+```
+
+Permiso `PERMISO_AGRO_CONSULTAR_OBSEQUIOS`. Lo entregado a clientes **sin
+cobrar**, valorado a costo: se consulta **en vivo** a `GET /ventas/obsequios`
+de la API de consulta (`cia=3`, `periodo_inicio`/`periodo_fin` en `AAAAMM`,
+paginado por `offset`), con caché en memoria de diez minutos por rango. No se
+persiste: son unas pocas cientos de filas por año y SIESA ya las entrega
+agregadas por período, ítem, cliente y centro. Máximo 24 meses por consulta.
+Las mismas líneas llegan también por `/ventas/agropecuaria` con valor cero;
+la ingesta las marca `es_obsequio` y ningún reporte de venta las suma (ver
+«Cuatro cosas», punto 3).
+
+- Las cantidades se separan por unidad del ítem: `KG` suma a `kilos`; `U`
+  y cualquier otra, a `unidades`. Nunca se suman entre sí.
+- `venta` es el subtotal facturado sin impuestos (`agro_venta_lineas`) del
+  mismo rango y centro; `porcentaje_venta` compara el costo obsequiado **de
+  los meses con venta ingerida** contra esa venta (`meses_sin_venta` dice
+  cuántos quedaron fuera). Por mes, `porcentaje_venta` es `null` sin venta.
+- `por_item` y `por_cliente` traen los 15 de mayor costo con `participacion`
+  sobre el costo total y `contrapartes` (clientes distintos para un ítem,
+  ítems distintos para un cliente). `por_centro` trae todos los centros.
+- `detalle` son todas las filas del rango, de mayor a menor costo, con el
+  nombre del centro resuelto desde `agro_dimensiones`.
 
 ### Enumerados
 

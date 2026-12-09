@@ -67,6 +67,7 @@ from app.infrastructure.models.agro_vocabulario import (
     ETIQUETA_VACIA,
     TipoDimension,
     es_impuesto,
+    es_obsequio,
     normalizar_clave,
     normalizar_etiqueta,
 )
@@ -115,6 +116,7 @@ class _Resumen:
     leidas: int = 0
     aceptadas: int = 0
     impuesto: int = 0
+    obsequio: int = 0
     desde: date | None = None
     hasta: date | None = None
 
@@ -256,6 +258,7 @@ class AgroIngestaService:
             # alguien va a querer saber a las tres de la mañana.
             resumen.aceptadas = 0
             resumen.impuesto = 0
+            resumen.obsequio = 0
             logger.exception("agro_ingesta_fallida", origen=str(origen))
         else:
             corrida.estado = (
@@ -263,12 +266,21 @@ class AgroIngestaService:
                 if bitacora.rechazadas
                 else EstadoCorrida.COMPLETADA.value
             )
+            mensajes: list[str] = []
             if resumen.impuesto:
-                corrida.mensaje = (
+                mensajes.append(
                     f"{resumen.impuesto} filas de TipoItem = IMPUESTO cargadas y marcadas. "
                     "Están guardadas para poder conciliar con el origen y **no suman** en "
                     "ningún reporte: no son venta, son recaudo a nombre de terceros."
                 )
+            if resumen.obsequio:
+                mensajes.append(
+                    f"{resumen.obsequio} filas de obsequio (valor cero con cantidad) cargadas y "
+                    "marcadas: no suman venta, kilos ni costo en los reportes; se analizan "
+                    "en Obsequios."
+                )
+            if mensajes:
+                corrida.mensaje = " ".join(mensajes)
         finally:
             cerrar = getattr(implementacion, "cerrar", None)
             if callable(cerrar):
@@ -367,6 +379,11 @@ class AgroIngestaService:
         impuesto = es_impuesto(linea.tipo_item)
         if impuesto:
             resumen.impuesto += 1
+        obsequio = not impuesto and es_obsequio(
+            linea.valor_bruto, linea.valor_subtotal, linea.cantidad_inv, linea.kilos_total
+        )
+        if obsequio:
+            resumen.obsequio += 1
 
         if linea.grupo_id is None and linea.grupo is None:
             # El 22 % de las filas. Se anota una vez —la bitácora agrega por
@@ -419,6 +436,7 @@ class AgroIngestaService:
                 "cliente_id": catalogo.miembro(TipoDimension.CLIENTE, linea.cliente, linea.cliente),
                 "item_id": catalogo.miembro(TipoDimension.ITEM, linea.item_ref, linea.item_desc),
                 "es_impuesto": impuesto,
+                "es_obsequio": obsequio,
                 "cantidad_inv": linea.cantidad_inv,
                 "kilos_total": linea.kilos_total,
                 "valor_bruto": linea.valor_bruto,
