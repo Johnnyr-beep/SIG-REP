@@ -977,6 +977,64 @@ solo está disponible en `grupo-santacruz`.
 
 ---
 
+## Agroporcícola — producción porcina (Agriness S4 Farm) — `/porcicola`
+
+```
+GET  /porcicola/tablero               -> {disponible, generado_en, datos_hasta, mensaje, payload}
+POST /porcicola/tablero/reconstruir   (ANALISTA)  -> ídem, recién calculado
+GET  /porcicola/metas                 -> [{clave, meta, tolerancia, mayor_es_mejor, actualizado_en, actualizado_por}]
+PUT  /porcicola/metas/{clave}         (ANALISTA)  {meta, tolerancia, mayor_es_mejor}
+GET  /porcicola/ingesta[?limite=120]  -> {en_curso, modo, iniciada_en, terminada_en, filas, fallidos,
+                                          error, agriness_configurado, corridas[]}
+POST /porcicola/ingesta               (ANALISTA)  {modo: diaria|historico, desde?, hasta?}  -> 202 + estado
+```
+
+Permisos `PERMISO_PORCICOLA_CONSULTAR_TABLERO` e
+`PERMISO_PORCICOLA_CONSULTAR_INGESTA`. Solo tiene sentido en la unidad
+`agroporcicola` (base `SIGREP_DB_URL_AGROPORCICOLA`).
+
+**Fuente.** La API de Agriness (gateway WSO2, `am.agriness.com`) con dos capas
+de credencial (ver `.env.example`, `AGRINESS_*`). Agriness consolida una vez al
+día (23:00–05:00 COL): lo digitado hoy está mañana. Por eso no se consulta en
+línea: un ETL guarda el JSON crudo de cada endpoint en `porcicola_raw` (una
+fila por registro, clave natural por endpoint, borrado lógico `is_deleted`) y
+la bitácora en `porcicola_corridas_etl`. Corre solo a las 06:00 COL
+(`SIGREP_PORCICOLA_ETL_HORA`) y también a mano desde Ingesta: `diaria` trae lo
+creado/modificado desde la última corrida exitosa (`last_modified`, solape de
+3 días) más la foto de plantel de ayer y los KPIs de tres meses; `historico`
+relee por fecha de evento desde `desde` en ventanas mensuales. La carga corre
+en segundo plano (una a la vez: 409 si ya hay una) y la pantalla consulta el
+estado. Un endpoint que falla queda en la bitácora y no detiene a los demás.
+
+**Tablero.** Al terminar cada carga, el mart (`porcicola_mart_service.py`,
+portado del conector validado con Zootecnia) construye **un solo JSON** y lo
+guarda en `porcicola_tablero`; `GET /porcicola/tablero` lo sirve tal cual y la
+pantalla filtra por período y unidad en el cliente. Claves principales de
+`payload`:
+
+| Clave | Contenido |
+|---|---|
+| `unidades` | `ucc` (Granja Sabrosa, Sitio 1 y nursery), `magua` (Sitios 2–3), `gloria` (Sitio 3), con UUID de Agriness. |
+| `metas` | `{clave: {meta, tol, mayor}}` leídas de `porcicola_metas`. |
+| `cria.mensual[AAAA-MM]` / `cria.anual` | Partos, nacidos (totales/vivos/% muertos/% momias), destetes y destetados, pesos, edad y GDP de lactancia, mortalidad pre-destete, servicios, IDS, pérdidas reproductivas y sus tasas; más los KPIs de Agriness marcados `(A)` en la pantalla (madres, D/H/A, tasa de parición, DNP…). El mes en curso no entra al acumulado de KPIs: Agriness los devuelve parciales. |
+| `cria.bandas` | Una fila por grupo de servicio: servidas, partos, tasa de parición, destetados, estado (Gestando → Pariendo → Destetando → Cerrada). |
+| `cria.dnp_causa` | Días no productivos por mes y causa (IDS, repetición, aborto, vacía, muerte/descarte gestante) según §6.2 del diseño. |
+| `cria.paridad`, `cria.pareto_*`, `cria.inventario`, `cria.kpi_agriness` | Indicadores por ciclo, paretos de causas, foto del plantel y series KPI. |
+| `lotes.precebo|ceba[unidad]` | `lotes[]` (ficha por lote: entradas, salidas, muertes, pesos, días, GDP, CA, mortalidad, `evaluable`, `transito`), `mensual`, `anual`, `inventario_estimado`, `causas_muerte`. Un lote es *evaluable* si cerró (saldo ≤ máx(2, 5 % de entradas)), no fue tránsito (< 7 días o < 2 kg) y tiene GDP. Nursery con salida > 60 kg se analiza como Ceba (wean-to-finish). |
+| `flujo` | Enlaces del Sankey nacidos → destetados → precebo → ceba → planta. |
+| `calidad` | Retraso de digitación (`created − event_date`), anomalías de registro y última corrida por endpoint. |
+| `alertas` | Indicadores fuera de meta del último mes cerrado y de los lotes cerrados, con nivel `bad`/`warn`. |
+
+Convención distinta al resto de la API: los indicadores son `number | null`
+(medidas zootécnicas con dos decimales; porcentajes en 0–100). `null` sigue
+siendo «no calculable», nunca `0`.
+
+**Metas.** Arrancan con los valores del documento de diseño (§6.4; migración
+0028) y se ajustan desde Parametrización; el tablero las aplica en la próxima
+construcción (`POST /porcicola/tablero/reconstruir` lo hace sin ir a Agriness).
+
+---
+
 ## Transantacruz — facturación de transporte
 
 ```

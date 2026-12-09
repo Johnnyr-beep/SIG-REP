@@ -1036,6 +1036,198 @@ textarea {
   font-size: 0.8rem;
 }
 
+/* ── Agroporcícola: tablero porcino ──────────────────────────────────────── */
+
+.porcicola__pestanas {
+  display: flex;
+  gap: var(--espacio-1);
+  padding: 0 var(--espacio-2);
+  overflow-x: auto;
+  border-bottom: 1px solid var(--borde);
+}
+
+.porcicola__pestana {
+  padding: var(--espacio-3) var(--espacio-4);
+  color: var(--texto-suave);
+  font-weight: 600;
+  font-size: 0.88rem;
+  white-space: nowrap;
+  text-decoration: none;
+  border-bottom: 2px solid transparent;
+  margin-bottom: -1px;
+}
+
+.porcicola__pestana:hover {
+  color: var(--texto);
+}
+
+.porcicola__pestana--activa {
+  color: var(--marca-600);
+  border-bottom-color: var(--marca-600);
+}
+
+.porcicola__titulo-seccion {
+  margin: var(--espacio-2) 0 0;
+  color: var(--texto-suave);
+  font-weight: 700;
+  font-size: 0.78rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.porcicola__leyenda {
+  margin: 0;
+  font-size: 0.84rem;
+}
+
+/* Hasta catorce tarjetas por bloque: columnas estrechas que se reparten solas. */
+.rejilla--indicadores.porcicola__kpis {
+  grid-template-columns: repeat(auto-fill, minmax(168px, 1fr));
+}
+
+.porcicola__unidad {
+  font-weight: 500;
+  font-size: 0.7em;
+  opacity: 0.85;
+}
+
+.porcicola__nota {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--espacio-2);
+  width: 100%;
+  font-size: 0.72rem;
+}
+
+.porcicola__meta {
+  opacity: 0.75;
+  white-space: nowrap;
+}
+
+.porcicola__delta {
+  font-weight: 650;
+}
+
+.porcicola__delta--ok { color: var(--exito); }
+.porcicola__delta--warn { color: var(--aviso); }
+.porcicola__delta--bad { color: var(--peligro); }
+
+/* Sobre las tarjetas degradadas del tema gerencial el texto va en blanco. */
+:root[data-estilo="gerencial"] .rejilla--indicadores .porcicola__delta,
+:root[data-estilo="gerencial"] .rejilla--indicadores .porcicola__meta {
+  color: #ffffff;
+}
+
+.porcicola__celda--ok { color: var(--exito); }
+.porcicola__celda--warn { color: var(--aviso); }
+.porcicola__celda--bad { color: var(--peligro); }
+
+.porcicola__punto {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  margin-right: 6px;
+  vertical-align: middle;
+  border-radius: 50%;
+}
+
+.porcicola__tabla td,
+.porcicola__tabla th {
+  white-space: nowrap;
+}
+
+.porcicola__tabla--resumen td,
+.porcicola__tabla--resumen th {
+  white-space: normal;
+}
+
+.porcicola__detalle {
+  max-height: 34rem;
+  overflow: auto;
+}
+
+.porcicola__fila--transito {
+  opacity: 0.55;
+}
+
+.porcicola__tres {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+@media (max-width: 1200px) {
+  .porcicola__tres {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.porcicola__alertas {
+  display: grid;
+  gap: var(--espacio-2);
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+.porcicola__alerta {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr);
+  gap: var(--espacio-3);
+  align-items: start;
+  padding: var(--espacio-2) 0;
+  border-bottom: 1px solid var(--borde);
+}
+
+.porcicola__alerta:last-child {
+  border-bottom: 0;
+}
+
+.porcicola__alerta strong,
+.porcicola__alerta span.suave {
+  display: block;
+  font-size: 0.84rem;
+}
+
+.porcicola__alerta span.suave {
+  margin-top: 2px;
+  font-size: 0.76rem;
+}
+
+.porcicola__alerta-icono {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  color: #ffffff;
+  font-weight: 800;
+  border-radius: 8px;
+  background: var(--aviso);
+}
+
+.porcicola__alerta--bad .porcicola__alerta-icono { background: var(--peligro); }
+.porcicola__alerta--ok .porcicola__alerta-icono { background: var(--exito); }
+
+.porcicola__sin-alertas {
+  margin: 0;
+  padding: var(--espacio-3) 0;
+}
+
+.porcicola__campo-meta {
+  width: 7rem;
+  text-align: right;
+}
+
+.porcicola__acciones-carga {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--espacio-3);
+  align-items: end;
+}
+
+.porcicola__error {
+  display: block;
+  white-space: normal;
+}
+
 /* ── Inteligencia gerencial ─────────────────────────────────────────────── */
 
 /* El estado general es la primera lectura de la pantalla: un bloque teñido
@@ -6379,6 +6571,70 @@ textarea.campo__control {
     radial-gradient(70% 60% at 20% 130%, rgba(132, 192, 108, 0.55), transparent 62%),
     radial-gradient(60% 55% at 78% 118%, rgba(63, 127, 36, 0.85), transparent 64%),
     radial-gradient(90% 40% at 50% 104%, rgba(84, 168, 48, 0.5), transparent 70%);
+}
+
+/* Barra lateral de Agroporcícola: vino profundo del logo (#7a2350) con el
+   rosa del círculo (#de7fac) para lo activo. Texto oscuro sobre el rosa, que
+   con blanco no llega al contraste mínimo. */
+:root[data-marca="agroporcicola"][data-estilo="gerencial"] .barra-lateral {
+  color: #fbeef4;
+  background:
+    radial-gradient(30rem 18rem at 110% 108%, rgba(222, 127, 172, 0.5), transparent 62%),
+    linear-gradient(180deg, #2a0c1b 0%, #6b1f47 100%);
+}
+
+:root[data-marca="agroporcicola"][data-estilo="gerencial"] .marca--sigrep,
+:root[data-marca="agroporcicola"][data-estilo="gerencial"] .marca__empresa {
+  border-bottom-color: rgba(250, 210, 230, 0.18);
+}
+
+:root[data-marca="agroporcicola"][data-estilo="gerencial"] .marca__grafico {
+  filter: drop-shadow(0 3px 6px rgba(222, 127, 172, 0.4));
+}
+
+:root[data-marca="agroporcicola"][data-estilo="gerencial"] .marca__grafico i {
+  background: #de7fac;
+}
+
+:root[data-marca="agroporcicola"][data-estilo="gerencial"] .marca--sigrep .marca__lema,
+:root[data-marca="agroporcicola"][data-estilo="gerencial"] .marca__empresa strong {
+  color: #f3c3da;
+}
+
+:root[data-marca="agroporcicola"][data-estilo="gerencial"] .navegacion__grupo {
+  color: #ecacc9;
+}
+
+:root[data-marca="agroporcicola"][data-estilo="gerencial"] .enlace-nav {
+  color: #fbeef4;
+}
+
+:root[data-marca="agroporcicola"][data-estilo="gerencial"] .enlace-nav:hover {
+  background: rgba(255, 255, 255, 0.09);
+}
+
+:root[data-marca="agroporcicola"][data-estilo="gerencial"] .enlace-nav[aria-current="page"] {
+  color: #2a0f1a;
+  background: linear-gradient(135deg, #ecacc9, #de7fac);
+  box-shadow: 0 6px 14px rgba(40, 8, 24, 0.45);
+}
+
+:root[data-marca="agroporcicola"][data-estilo="gerencial"] .enlace-nav__icono {
+  color: #f3c3da;
+  border-color: rgba(243, 195, 218, 0.4);
+}
+
+:root[data-marca="agroporcicola"][data-estilo="gerencial"] .enlace-nav[aria-current="page"] .enlace-nav__icono {
+  color: #2a0f1a;
+  background: rgba(255, 255, 255, 0.3);
+  border-color: rgba(60, 10, 35, 0.3);
+}
+
+:root[data-marca="agroporcicola"][data-estilo="gerencial"] .barra-lateral__ola {
+  background:
+    radial-gradient(70% 60% at 20% 130%, rgba(222, 127, 172, 0.5), transparent 62%),
+    radial-gradient(60% 55% at 78% 118%, rgba(122, 35, 80, 0.85), transparent 64%),
+    radial-gradient(90% 40% at 50% 104%, rgba(184, 68, 126, 0.5), transparent 70%);
 }
 
 /* Cabecera ──────────────────────────────────────────────────────────────── */

@@ -40,6 +40,12 @@ from app.infrastructure.models.historia_venta import HistoriaVentaManual
 from app.infrastructure.models.ingesta import CorridaIngesta, RechazoIngesta
 from app.infrastructure.models.organizacion import Grupo, PuntoVenta, Zona
 from app.infrastructure.models.periodo import CalendarioZona, Periodo
+from app.infrastructure.models.porcicola import (
+    PorcicolaCorridaEtl,
+    PorcicolaMeta,
+    PorcicolaRaw,
+    PorcicolaTablero,
+)
 from app.infrastructure.models.presupuesto import Presupuesto, PresupuestoHistorial
 from app.infrastructure.models.transantacruz import (
     TscCliente,
@@ -89,6 +95,10 @@ __all__ = [
     "MovimientoContable",
     "NumeroDocumentosDiarios",
     "Periodo",
+    "PorcicolaCorridaEtl",
+    "PorcicolaMeta",
+    "PorcicolaRaw",
+    "PorcicolaTablero",
     "Presupuesto",
     "PresupuestoHistorial",
     "PuntoVenta",

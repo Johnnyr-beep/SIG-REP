@@ -22,6 +22,7 @@ from app.api.v1 import catalogos as catalogos_api
 from app.api.v1 import financiero as financiero_api
 from app.api.v1 import ingesta as ingesta_api
 from app.api.v1 import inventario as inventario_api
+from app.api.v1 import porcicola as porcicola_api
 from app.api.v1 import presupuesto as presupuesto_api
 from app.api.v1 import reportes as reportes_api
 from app.api.v1 import salud as salud_api
@@ -36,6 +37,7 @@ from app.infrastructure.precalentador_inventario import (
     precalentar_inventario_al_iniciar,
 )
 from app.infrastructure.programador_documentos import iniciar_programador_documentos
+from app.infrastructure.programador_porcicola import iniciar_programador_porcicola
 from app.schemas.common import DetalleError
 
 settings = obtener_settings()
@@ -51,6 +53,7 @@ async def ciclo_vida(_: FastAPI) -> AsyncIterator[None]:
     tarea_financiero_vivo = iniciar_precalentador_financiero_en_vivo()
     await precalentar_inventario_al_iniciar()
     tarea_inventario = iniciar_precalentador_inventario()
+    tarea_porcicola = iniciar_programador_porcicola()
     try:
         yield
     finally:
@@ -60,6 +63,8 @@ async def ciclo_vida(_: FastAPI) -> AsyncIterator[None]:
             tarea_financiero_vivo.cancel()
         if tarea_inventario is not None:
             tarea_inventario.cancel()
+        if tarea_porcicola is not None:
+            tarea_porcicola.cancel()
         logger.info("aplicacion_detenida")
 
 
@@ -177,6 +182,7 @@ api.include_router(financiero_api.router)
 # Facturación de Transantacruz: exclusiva de su instancia, fuente Avansat.
 api.include_router(transantacruz_api.router)
 api.include_router(ingesta_api.router)
+api.include_router(porcicola_api.router)
 api.include_router(usuarios_api.router)
 api.include_router(salud_api.router)
 

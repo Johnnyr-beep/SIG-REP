@@ -173,11 +173,25 @@ const MENU_FINANCIERO: GrupoNav[] = [
   },
 ];
 
-/**
- * Agroporcicola: solo acceso mientras no se defina su módulo.
- * Nada de Gerencia que enlace a pantallas que no existen todavía.
- */
-const MENU_SOLO_ACCESO: GrupoNav[] = [
+/** Agroporcícola: tablero de producción porcina desde Agriness S4 Farm. */
+const MENU_PORCICOLA: GrupoNav[] = [
+  {
+    titulo: "Tableros gerenciales",
+    items: [
+      { ruta: "/", etiqueta: "Ejecutiva", icono: "◱", permiso: "PERMISO_PORCICOLA_CONSULTAR_TABLERO" },
+      { ruta: "/cria", etiqueta: "Cría (UCC)", icono: "◈", permiso: "PERMISO_PORCICOLA_CONSULTAR_TABLERO" },
+      { ruta: "/precebo", etiqueta: "Precebo", icono: "▤", permiso: "PERMISO_PORCICOLA_CONSULTAR_TABLERO" },
+      { ruta: "/ceba", etiqueta: "Ceba", icono: "▦", permiso: "PERMISO_PORCICOLA_CONSULTAR_TABLERO" },
+      { ruta: "/alertas", etiqueta: "Alertas y calidad de datos", icono: "◇", permiso: "PERMISO_PORCICOLA_CONSULTAR_TABLERO" },
+    ],
+  },
+  {
+    titulo: "Parametrización",
+    items: [
+      { ruta: "/metas", etiqueta: "Metas", icono: "≡", roles: ["ADMIN", "GERENTE", "ANALISTA"] },
+      { ruta: "/ingesta", etiqueta: "Ingesta Agriness", icono: "⇄", permiso: "PERMISO_PORCICOLA_CONSULTAR_INGESTA" },
+    ],
+  },
   {
     titulo: "Administración",
     items: [{ ruta: "/usuarios", etiqueta: "Usuarios", icono: "◉", roles: ["ADMIN"] }],
@@ -249,7 +263,7 @@ function menuDe(marca: ClaveMarca): GrupoNav[] {
   if (marca === "carnes-frias") return MENU_CARNES_FRIAS;
   if (marca === "grupo-santacruz") return MENU_FINANCIERO;
   if (marca === "transantacruz") return MENU_TRANSANTACRUZ;
-  if (marca === "agroporcicola") return MENU_SOLO_ACCESO;
+  if (marca === "agroporcicola") return MENU_PORCICOLA;
   return MENU_CARNES;
 }
 
@@ -300,6 +314,17 @@ const TITULOS: Record<string, string> = {
   "/cartera": "Cartera por cliente",
   "/cxp-proveedores": "CXP proveedores",
   "/cxc-clientes": "CXC clientes",
+};
+
+/** Rutas del tablero porcino de Agroporcícola. */
+const TITULOS_PORCICOLA: Record<string, string> = {
+  "/": "Dashboard gerencial de producción",
+  "/cria": "Cría · UCC",
+  "/precebo": "Precebo",
+  "/ceba": "Ceba",
+  "/alertas": "Alertas y calidad de datos",
+  "/metas": "Metas de los indicadores",
+  "/ingesta": "Ingesta desde Agriness",
 };
 
 /** Rutas que en Transantacruz significan otra cosa que en Carnes. */
@@ -626,8 +651,8 @@ export function Disposicion({ children }: { children?: ReactNode }) {
       ? "Resumen financiero"
       : pathname === "/" && marca.clave === "transantacruz"
         ? "Dashboard de facturación"
-        : pathname === "/" && marca.clave === "agroporcicola"
-          ? "Instancia en preparación"
+        : marca.clave === "agroporcicola"
+          ? (TITULOS_PORCICOLA[pathname] ?? TITULOS[pathname] ?? "SIGREP")
           : marca.clave === "transantacruz"
             ? (TITULOS_TRANSANTACRUZ[pathname] ?? TITULOS[pathname] ?? "SIGREP")
             : (TITULOS[pathname] ?? "SIGREP");

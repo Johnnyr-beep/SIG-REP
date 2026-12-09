@@ -105,7 +105,7 @@ export const MARCAS: readonly Marca[] = [
     logoAncho: 480,
     logoAlto: 468,
     estado: "activa",
-    descripcion: "Base propia y acceso habilitado. El módulo de esta unidad todavía no está definido.",
+    descripcion: "Granjas porcinas. Producción de cría, precebo y ceba desde Agriness S4 Farm.",
   },
   {
     // Mismo tratamiento: recortado y con fondo transparente.
@@ -137,6 +137,7 @@ const MARCAS_GERENCIALES: readonly ClaveMarca[] = [
   "carnes",
   "agropecuaria",
   "grupo-santacruz",
+  "agroporcicola",
   "transantacruz",
 ];
 
@@ -148,6 +149,7 @@ export function usaEstiloGerencial(marca: Pick<Marca, "clave">): boolean {
 export function lemaEmpresa(marca: Pick<Marca, "clave">): string {
   if (marca.clave === "grupo-santacruz") return "Corporativo";
   if (marca.clave === "transantacruz") return "Transporte";
+  if (marca.clave === "agroporcicola") return "Granjas";
   if (marca.clave === "carnes") return "Puntos de venta";
   return "Santa Cruz";
 }

@@ -418,6 +418,82 @@ class Settings(BaseSettings):
                     pares[co.strip()] = bodega.strip()
         return pares
 
+    # ── Agroporcícola: Agriness S4 Farm ───────────────────────────────────────
+    #
+    # Las consume `infrastructure/fuentes/agriness`. Dos capas de credencial,
+    # las dos obligatorias para leer datos: el gateway WSO2 (OAuth2 con
+    # consumer key/secret + usuario, o API key según el producto) y la
+    # aplicación S4 Farm (usuario de correo). Los nombres aceptan el prefijo
+    # `SIGREP_` o el `AGRINESS_` a secas del conector original, para que el
+    # mismo `.env` sirva en los dos.
+
+    agriness_am_url: str = Field(
+        default="https://am.agriness.com:9443",
+        validation_alias=AliasChoices("AGRINESS_AM_URL", "SIGREP_AGRINESS_AM_URL"),
+    )
+    agriness_gateway_url: str = Field(
+        default="https://am.agriness.com:8243",
+        validation_alias=AliasChoices("AGRINESS_GATEWAY_URL", "SIGREP_AGRINESS_GATEWAY_URL"),
+    )
+    agriness_consumer_key: SecretStr = Field(
+        default=SecretStr(""),
+        validation_alias=AliasChoices("AGRINESS_CONSUMER_KEY", "SIGREP_AGRINESS_CONSUMER_KEY"),
+    )
+    agriness_consumer_secret: SecretStr = Field(
+        default=SecretStr(""),
+        validation_alias=AliasChoices(
+            "AGRINESS_CONSUMER_SECRET", "SIGREP_AGRINESS_CONSUMER_SECRET"
+        ),
+    )
+    agriness_wso2_user: str = Field(
+        default="", validation_alias=AliasChoices("AGRINESS_WSO2_USER", "SIGREP_AGRINESS_WSO2_USER")
+    )
+    agriness_wso2_password: SecretStr = Field(
+        default=SecretStr(""),
+        validation_alias=AliasChoices("AGRINESS_WSO2_PASSWORD", "SIGREP_AGRINESS_WSO2_PASSWORD"),
+    )
+    agriness_api_key: SecretStr = Field(
+        default=SecretStr(""),
+        validation_alias=AliasChoices("AGRINESS_API_KEY", "SIGREP_AGRINESS_API_KEY"),
+    )
+    agriness_s4_user: str = Field(
+        default="", validation_alias=AliasChoices("AGRINESS_S4_USER", "SIGREP_AGRINESS_S4_USER")
+    )
+    agriness_s4_password: SecretStr = Field(
+        default=SecretStr(""),
+        validation_alias=AliasChoices("AGRINESS_S4_PASSWORD", "SIGREP_AGRINESS_S4_PASSWORD"),
+    )
+    #: Granjas (UUID separados por coma). Vacío = todas las de `/api/v1/farms`.
+    agriness_farms: str = Field(
+        default="", validation_alias=AliasChoices("AGRINESS_FARMS", "SIGREP_AGRINESS_FARMS")
+    )
+    agriness_holding_uuid: str = Field(
+        default="",
+        validation_alias=AliasChoices("AGRINESS_HOLDING_UUID", "SIGREP_AGRINESS_HOLDING_UUID"),
+    )
+    agriness_page_size: int = Field(default=1000, ge=50, le=5000)
+    agriness_timeout_s: int = Field(default=60, ge=5, le=600)
+    agriness_max_retries: int = Field(default=5, ge=1, le=10)
+    agriness_verify_ssl: bool = True
+    #: Días de solape de la carga incremental diaria (`last_modified`).
+    agriness_overlap_days: int = Field(default=3, ge=0, le=30)
+    #: Hora local de Colombia a la que corre el ETL diario. Agriness consolida
+    #: entre 23:00 y 05:00; a las 06:00 ya está lo de ayer.
+    porcicola_etl_hora: str = Field(default="06:00", pattern=r"^\d{2}:\d{2}$")
+
+    @property
+    def agriness_configurado(self) -> bool:
+        """¿Hay credenciales de las dos capas? Sin ellas el ETL ni se programa."""
+        return bool(
+            self.agriness_consumer_key.get_secret_value()
+            and self.agriness_consumer_secret.get_secret_value()
+            and self.agriness_wso2_user
+            and self.agriness_wso2_password.get_secret_value()
+            and self.agriness_api_key.get_secret_value()
+            and self.agriness_s4_user
+            and self.agriness_s4_password.get_secret_value()
+        )
+
     @field_validator("secret_key")
     @classmethod
     def _validar_secret_key(cls, valor: SecretStr) -> SecretStr:

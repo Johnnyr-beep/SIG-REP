@@ -28,6 +28,10 @@ dependencies = [
     "anyio>=4.0,<4.10",
     "structlog>=24.4.0",
     "email-validator>=2.1.0",
+    # Mart de Agroporcícola: los indicadores zootécnicos se calculan sobre los
+    # JSON crudos de Agriness con pandas, portados sin cambios del conector
+    # original para que las cifras coincidan con lo ya validado con Zootecnia.
+    "pandas>=2.2",
 ]
 
 [project.optional-dependencies]

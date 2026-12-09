@@ -63,6 +63,29 @@ import { VentaPerCapita } from "@/paginas/VentaPerCapita";
 const ResumenFinanciero = lazy(() =>
   import("@/paginas/ResumenFinanciero").then((modulo) => ({ default: modulo.ResumenFinanciero })),
 );
+// Agroporcícola es la única unidad con ECharts (sankey, embudo, paretos del
+// tablero porcino): va en su propio trozo para que nadie más lo descargue.
+const TableroPorcicola = lazy(() =>
+  import("@/paginas/porcicola/TableroPorcicola").then((m) => ({ default: m.TableroPorcicola })),
+);
+const EjecutivaPorcicola = lazy(() =>
+  import("@/paginas/porcicola/EjecutivaPorcicola").then((m) => ({ default: m.EjecutivaPorcicola })),
+);
+const CriaPorcicola = lazy(() =>
+  import("@/paginas/porcicola/CriaPorcicola").then((m) => ({ default: m.CriaPorcicola })),
+);
+const LotesPorcicola = lazy(() =>
+  import("@/paginas/porcicola/LotesPorcicola").then((m) => ({ default: m.LotesPorcicola })),
+);
+const AlertasPorcicola = lazy(() =>
+  import("@/paginas/porcicola/AlertasPorcicola").then((m) => ({ default: m.AlertasPorcicola })),
+);
+const MetasPorcicola = lazy(() =>
+  import("@/paginas/porcicola/MetasPorcicola").then((m) => ({ default: m.MetasPorcicola })),
+);
+const IngestaPorcicola = lazy(() =>
+  import("@/paginas/porcicola/IngestaPorcicola").then((m) => ({ default: m.IngestaPorcicola })),
+);
 
 /**
  * Guardia por rol.
@@ -104,6 +127,9 @@ const RUTAS_POR_PERMISO: Record<string, string> = {
   PERMISO_AGRO_CONSULTAR_PRESUPUESTO: "/agro/presupuesto",
   PERMISO_AGRO_CONSULTAR_CALENDARIO: "/agro/calendario",
   PERMISO_AGRO_CONSULTAR_INGESTA: "/agro/ingesta",
+  PERMISO_AGRO_CONSULTAR_OBSEQUIOS: "/agro/obsequios",
+  PERMISO_PORCICOLA_CONSULTAR_TABLERO: "/",
+  PERMISO_PORCICOLA_CONSULTAR_INGESTA: "/ingesta",
   PERMISO_CONSULTAR_TABLERO: "/",
   PERMISO_CONSULTAR_CUMPLIMIENTO: "/cumplimiento",
   PERMISO_CONSULTAR_COSTOS: "/costos",
@@ -207,7 +233,7 @@ export function App() {
   // así que tras iniciar sesión no hay más que un aviso, no pantallas prestadas
   // de otra unidad.
   const esTransantacruz = marca.clave === "transantacruz";
-  const esSoloAcceso = marca.clave === "agroporcicola";
+  const esPorcicola = marca.clave === "agroporcicola";
   const permisosGranulares =
     usuario?.rol === "CONSULTA" &&
     usuario.permisos.some((codigo) => !codigo.startsWith("PERMISO_AGRO_"));
@@ -286,16 +312,44 @@ export function App() {
               }
             />
           </>
-        ) : esSoloAcceso ? (
-          <Route
-            index
-            element={
-              <Vacio
-                titulo="Instancia en preparación"
-                detalle="El acceso ya funciona; el módulo de esta unidad todavía no está definido."
-              />
-            }
-          />
+        ) : esPorcicola ? (
+          <>
+            <Route
+              element={
+                <AccesoModulo permiso="PERMISO_PORCICOLA_CONSULTAR_TABLERO">
+                  <Suspense fallback={<Cargando texto="Cargando el tablero porcino…" />}>
+                    <TableroPorcicola />
+                  </Suspense>
+                </AccesoModulo>
+              }
+            >
+              <Route index element={<EjecutivaPorcicola />} />
+              <Route path="cria" element={<CriaPorcicola />} />
+              <Route path="precebo" element={<LotesPorcicola fase="precebo" />} />
+              <Route path="ceba" element={<LotesPorcicola fase="ceba" />} />
+              <Route path="alertas" element={<AlertasPorcicola />} />
+            </Route>
+            <Route
+              path="metas"
+              element={
+                <Restringido roles={["ADMIN", "GERENTE", "ANALISTA"]}>
+                  <Suspense fallback={<Cargando />}>
+                    <MetasPorcicola />
+                  </Suspense>
+                </Restringido>
+              }
+            />
+            <Route
+              path="ingesta"
+              element={
+                <AccesoModulo permiso="PERMISO_PORCICOLA_CONSULTAR_INGESTA">
+                  <Suspense fallback={<Cargando />}>
+                    <IngestaPorcicola />
+                  </Suspense>
+                </AccesoModulo>
+              }
+            />
+          </>
         ) : esAgro || esCarnesFrias ? (
           <>
             {/* Las pantallas conservan el prefijo `/agro` en vez de subir a la
