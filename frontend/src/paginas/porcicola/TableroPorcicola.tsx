@@ -1,9 +1,19 @@
+import { useMemo } from "react";
 import { NavLink, Outlet, useLocation } from "react-router-dom";
 
 import { useTableroPorcicola } from "@/api/consultasPorcicola";
+import type { FasePorcicola } from "@/api/tiposPorcicola";
 import { AvisoError, Cargando, Vacio } from "@/componentes/comunes";
-import { etiquetaPeriodo, mesCorto, mesesDe } from "@/componentes/porcicola/base";
-import { ProveedorTablero, useTablero } from "@/componentes/porcicola/tablero";
+import {
+  FASES_POR_GRANJA,
+  GRANJAS,
+  catalogoLotes,
+  etiquetaPeriodo,
+  loteElegido,
+  mesCorto,
+  mesesDe,
+} from "@/componentes/porcicola/base";
+import { FichaLote, ProveedorTablero, useTablero } from "@/componentes/porcicola/tablero";
 import { fechaHora } from "@/utilidades/formato";
 
 const VISTAS = [
@@ -40,21 +50,36 @@ export function TableroPorcicola() {
 }
 
 function Cabecera({ generadoEn }: { generadoEn: string | null }) {
-  const { datos, filtros, cambiar } = useTablero();
+  const { datos, filtros, cambiar, cambiarVarios } = useTablero();
   const { pathname } = useLocation();
   const meses = [...mesesDe(datos)].reverse();
   const mesActual = datos.generado.slice(0, 7);
-  const vistaLotes = pathname.endsWith("/precebo") || pathname.endsWith("/ceba");
-  const fase = pathname.endsWith("/precebo") ? "precebo" : "ceba";
-  const unidades: string[] =
-    fase === "precebo" ? ["total", "ucc", "magua"] : ["total", "gloria", "magua"];
+  const faseVista: FasePorcicola | null = pathname.endsWith("/precebo")
+    ? "precebo"
+    : pathname.endsWith("/ceba")
+      ? "ceba"
+      : null;
+  const granja = GRANJAS.includes(filtros.unidad) ? filtros.unidad : "total";
+  const catalogo = useMemo(() => catalogoLotes(datos), [datos]);
+  const lotes = catalogo.filter(
+    (l) =>
+      (granja === "total" || l.ficha.unidad === granja) && (faseVista === null || l.fase === faseVista),
+  );
+  const lote = loteElegido(datos, filtros);
+  const elegirGranja = (valor: string) => {
+    const quitarLote = lote !== null && valor !== "total" && lote.ficha.unidad !== valor;
+    cambiarVarios({ unidad: valor === "total" ? "" : valor, ...(quitarLote ? { lote: "" } : {}) });
+  };
 
   return (
     <>
       <section className="inteligencia__encabezado porcicola__encabezado">
         <div>
           <p className="inteligencia__eyebrow">Producción porcina · Agriness S4 Farm</p>
-          <h2>Dashboard gerencial · {etiquetaPeriodo(filtros.periodo, datos)}</h2>
+          <h2>
+            Dashboard gerencial · {etiquetaPeriodo(filtros.periodo, datos)}
+            {granja !== "total" ? ` · ${datos.unidades[granja as keyof typeof datos.unidades]?.nombre ?? granja}` : ""}
+          </h2>
           <p className="suave">
             Datos Agriness hasta <strong>{datos.datos_hasta ?? "—"}</strong> · construido{" "}
             {generadoEn ? fechaHora(generadoEn) : datos.generado}. Agriness consolida a D-1; las
@@ -106,23 +131,41 @@ function Cabecera({ generadoEn }: { generadoEn: string | null }) {
             <option value="prev">Mes anterior</option>
           </select>
         </label>
-        {vistaLotes ? (
-          <label className="filtros__campo">
-            <span>Unidad</span>
-            <select
-              className="campo__control"
-              value={unidades.includes(filtros.unidad) ? filtros.unidad : "total"}
-              onChange={(e) => cambiar("unidad", e.target.value === "total" ? "" : e.target.value)}
-            >
-              {unidades.map((u) => (
-                <option key={u} value={u}>
-                  {u === "total" ? "Todas las unidades" : (datos.unidades[u as keyof typeof datos.unidades]?.nombre ?? u)}
+        <label className="filtros__campo">
+          <span>Granja</span>
+          <select className="campo__control" value={granja} onChange={(e) => elegirGranja(e.target.value)}>
+            <option value="total">Todas las granjas</option>
+            {GRANJAS.map((g) => {
+              const u = datos.unidades[g as keyof typeof datos.unidades];
+              const fases = (FASES_POR_GRANJA[g] ?? []).map((f) => (f === "precebo" ? "precebo" : "ceba"));
+              return (
+                <option key={g} value={g}>
+                  {u?.nombre ?? g} · {g === "ucc" ? "cría y precebo" : fases.join(" y ")}
                 </option>
-              ))}
-            </select>
-          </label>
-        ) : null}
+              );
+            })}
+          </select>
+        </label>
+        <label className="filtros__campo">
+          <span>Lote</span>
+          <select
+            className="campo__control"
+            value={lote && lotes.some((l) => l.ficha.uuid === lote.ficha.uuid) ? lote.ficha.uuid : ""}
+            onChange={(e) => cambiar("lote", e.target.value)}
+          >
+            <option value="">Todos los lotes ({lotes.length})</option>
+            {lotes.map((l) => (
+              <option key={l.ficha.uuid} value={l.ficha.uuid}>
+                {l.ficha.lote} · {l.fase === "precebo" ? "Precebo" : "Ceba"}{" "}
+                {l.ficha.unidad ? (datos.unidades[l.ficha.unidad]?.corto ?? "") : ""} ·{" "}
+                {l.ficha.fecha_entrada ?? "s/f"} · {l.ficha.transito ? "tránsito" : l.ficha.estado.toLowerCase()}
+              </option>
+            ))}
+          </select>
+        </label>
       </section>
+
+      {lote ? <FichaLote lote={lote} /> : null}
     </>
   );
 }

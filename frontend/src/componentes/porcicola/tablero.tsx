@@ -6,8 +6,8 @@ import type { DatosTablero, MetaTablero } from "@/api/tiposPorcicola";
 import { Dialogo } from "@/componentes/comunes";
 import { Indicador } from "@/componentes/indicadores";
 
-import { COLORES, fmt, mesAnterior, mesCorto, mesesDe, semaforo } from "./base";
-import type { Comparacion, DefTarjeta, FiltrosTablero, Semaforo } from "./base";
+import { COLORES, fmt, mesAnterior, mesCorto, mesesDe, peorSemaforo, semaforo } from "./base";
+import type { Comparacion, DefTarjeta, FiltrosTablero, LoteCatalogo, Semaforo } from "./base";
 import { Grafico } from "./Grafico";
 
 // ── Contexto ─────────────────────────────────────────────────────────────────
@@ -25,6 +25,8 @@ interface Contexto {
   datos: DatosTablero;
   filtros: FiltrosTablero;
   cambiar: (clave: keyof FiltrosTablero, valor: string) => void;
+  /** Varios filtros de una vez (una sola escritura en la URL). */
+  cambiarVarios: (cambios: Partial<Record<keyof FiltrosTablero, string>>) => void;
   abrirDetalle: (detalle: Detalle) => void;
 }
 
@@ -44,17 +46,21 @@ export function ProveedorTablero({ datos, children }: { datos: DatosTablero; chi
       periodo: parametros.get("periodo") ?? "anual",
       comparar: (parametros.get("comparar") as Comparacion | null) ?? "meta",
       unidad: parametros.get("unidad") ?? "total",
+      lote: parametros.get("lote") ?? "",
     }),
     [parametros],
   );
-  const cambiar = (clave: keyof FiltrosTablero, valor: string) => {
+  const cambiarVarios = (cambios: Partial<Record<keyof FiltrosTablero, string>>) => {
     const siguientes = new URLSearchParams(parametros);
-    if (valor) siguientes.set(clave, valor);
-    else siguientes.delete(clave);
+    for (const [clave, valor] of Object.entries(cambios)) {
+      if (valor) siguientes.set(clave, valor);
+      else siguientes.delete(clave);
+    }
     setParametros(siguientes, { replace: true });
   };
+  const cambiar = (clave: keyof FiltrosTablero, valor: string) => cambiarVarios({ [clave]: valor });
   const valor = useMemo(
-    () => ({ datos, filtros, cambiar, abrirDetalle: setDetalle }),
+    () => ({ datos, filtros, cambiar, cambiarVarios, abrirDetalle: setDetalle }),
     // `cambiar` depende solo de `parametros`, ya cubiertos por `filtros`.
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [datos, filtros],
@@ -268,4 +274,107 @@ export function ListaAlertas({ alertas }: { alertas: { nivel: string; titulo: st
 export function PuntoUnidad({ unidad }: { unidad: string | null }) {
   const color = unidad === "ucc" ? COLORES.marca : unidad === "magua" ? COLORES.azul : COLORES.verde;
   return <span className="porcicola__punto" style={{ background: color }} aria-hidden="true" />;
+}
+
+// ── Ficha del lote elegido ───────────────────────────────────────────────────
+
+/**
+ * Lo que se ve de un lote cuando se elige en el filtro: sus cifras frente a
+ * las metas de su fase y sus causas de muerte. Vive en el marco del tablero,
+ * así que acompaña a cualquier vista sin que cada una tenga que pintarla.
+ */
+export function FichaLote({ lote }: { lote: LoteCatalogo }) {
+  const { datos, cambiar } = useTablero();
+  const { ficha, fase } = lote;
+  const prefijo = fase === "precebo" ? "nursery" : "finishing";
+  const unidad = ficha.unidad ? datos.unidades[ficha.unidad] : null;
+  const metas = datos.metas;
+  const cifras: [string, number | null, string, string | null, number][] = [
+    ["Entradas", ficha.entradas, "", null, 0],
+    ["Salidas", ficha.salidas, "", null, 0],
+    ["Muertes", ficha.muertes, "", null, 0],
+    ["Saldo", ficha.saldo, "", null, 0],
+    ["Días", ficha.dias, "d", null, 0],
+    ["Peso inicial", ficha.peso_entrada, "kg", null, 2],
+    ["Peso final", ficha.peso_salida, "kg", null, 1],
+    ["GDP", ficha.gdp, "g/d", `${prefijo}_gdp`, 0],
+    ["CA", ficha.ca, "", `${prefijo}_ca`, 2],
+    ["% Mortalidad", ficha.pct_mortalidad, "%", `${prefijo}_mort`, 1],
+    ["Alimento/animal", ficha.alimento_animal, "kg", null, 1],
+    ["Vendidos a planta", ficha.ventas_planta, "", null, 0],
+  ];
+  const causas = Object.entries(ficha.causas_muerte).sort((a, b) => b[1] - a[1]);
+  const totalCausas = causas.reduce((s, [, v]) => s + v, 0) || 1;
+  const estadoGlobal = ficha.evaluable
+    ? peorSemaforo(
+        semaforo(ficha.gdp, metas[`${prefijo}_gdp`]),
+        semaforo(ficha.ca, metas[`${prefijo}_ca`]),
+        semaforo(ficha.pct_mortalidad, metas[`${prefijo}_mort`]),
+      )
+    : "na";
+
+  return (
+    <section className="porcicola__ficha" aria-label={`Lote ${ficha.lote}`}>
+      <div className="porcicola__ficha-cabecera">
+        <div>
+          <p className="inteligencia__eyebrow">Lote elegido</p>
+          <h2>
+            <PuntoUnidad unidad={ficha.unidad} />
+            Lote {ficha.lote} · {fase === "precebo" ? "Precebo" : "Ceba"}
+            {ficha.stage === "nursery" && fase === "ceba" ? " (wean-to-finish)" : ""} ·{" "}
+            {unidad?.nombre ?? "sin granja"}
+          </h2>
+          <p className="suave">
+            {ficha.instalacion ? `Instalación ${ficha.instalacion} · ` : ""}
+            {ficha.origen ? `origen ${ficha.origen} · ` : ""}
+            entró {ficha.fecha_entrada ?? "—"}
+            {ficha.fecha_salida ? ` · salió ${ficha.fecha_salida}` : " · sin salida"}
+            {ficha.edad_entrada != null ? ` · ${fmt(ficha.edad_entrada, 0)} d al entrar` : ""}
+            {ficha.edad_salida != null ? ` · ${fmt(ficha.edad_salida, 0)} d al salir` : ""}
+          </p>
+        </div>
+        <div className="porcicola__ficha-estado">
+          {ficha.transito ? (
+            <Pastilla estado="na" texto="Tránsito: no se evalúa" />
+          ) : (
+            <Pastilla estado={ficha.estado === "Abierto" ? "ok" : "na"} texto={ficha.estado} />
+          )}
+          {ficha.evaluable ? <Pastilla estado={estadoGlobal} /> : null}
+          <button type="button" className="boton boton--sutil boton--pequeno" onClick={() => cambiar("lote", "")}>
+            Quitar lote
+          </button>
+        </div>
+      </div>
+      <div className="rejilla rejilla--indicadores porcicola__kpis">
+        {cifras.map(([titulo, valor, u, claveMeta, dec]) => {
+          const meta = claveMeta && ficha.evaluable ? metas[claveMeta] : undefined;
+          const estado = semaforo(valor, meta);
+          return (
+            <Indicador
+              key={titulo}
+              etiqueta={titulo}
+              valor={
+                <>
+                  {fmt(valor, dec)}
+                  {u ? <small className="porcicola__unidad"> {u}</small> : null}
+                </>
+              }
+              tono={TONO[estado]}
+              tamano="mediano"
+              nota={meta ? `meta ${fmt(meta.meta, dec)}` : undefined}
+            />
+          );
+        })}
+      </div>
+      {causas.length ? (
+        <p className="suave porcicola__ficha-causas">
+          Causas de muerte:{" "}
+          {causas
+            .slice(0, 6)
+            .map(([c, n]) => `${c} ${n} (${Math.round((n / totalCausas) * 100)} %)`)
+            .join(" · ")}
+        </p>
+      ) : null}
+    </section>
+  );
 }

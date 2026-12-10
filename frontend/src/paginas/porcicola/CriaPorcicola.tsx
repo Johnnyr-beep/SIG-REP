@@ -29,12 +29,22 @@ export function CriaPorcicola() {
   const causas = Object.keys((primerMes ? C.dnp_causa[primerMes] : undefined) ?? {});
   const metaMort = metas.pct_mort_predestete;
   const inv = C.inventario;
+  const otraGranja =
+    filtros.unidad && filtros.unidad !== "total" && filtros.unidad !== "ucc"
+      ? (datos.unidades[filtros.unidad as keyof typeof datos.unidades]?.nombre ?? filtros.unidad)
+      : null;
 
   return (
     <>
       <p className="suave porcicola__leyenda">
         Unidad de Cría (UCC) · GRANJA SABROSA · Sitio 1 · única granja de cría. Indicadores calculados
         desde los eventos de Agriness; los marcados (A) provienen de los KPIs de Agriness.
+        {otraGranja ? (
+          <>
+            {" "}
+            <strong>{otraGranja} no tiene cría</strong>: esta vista siempre muestra la UCC.
+          </>
+        ) : null}
       </p>
       <h2 className="porcicola__titulo-seccion">Plantel y productividad</h2>
       <TarjetasCria defs={CRIA_PLANTEL} actual={c} anterior={p} />

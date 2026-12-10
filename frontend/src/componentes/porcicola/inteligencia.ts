@@ -16,6 +16,7 @@ import {
   bloqueLotes,
   faseUnidad,
   fmt,
+  granjaIncluye,
   mesAnterior,
   mesesDe,
   peorSemaforo,
@@ -56,6 +57,9 @@ export interface Decision {
 }
 
 export interface Proyeccion {
+  /** La granja elegida tiene cría (UCC o todas) / ceba. */
+  incluyeCria: boolean;
+  incluyeCeba: boolean;
   mesesCerrados: string[];
   destetadosAcumulado: number;
   destetadosMes: number | null;
@@ -130,29 +134,32 @@ function evaluar(
   return { ...base, estado, desvio, gravedad };
 }
 
-export function evaluaciones(datos: DatosTablero, periodo: string): Evaluacion[] {
+export function evaluaciones(datos: DatosTablero, periodo: string, granja = "total"): Evaluacion[] {
   const salida: Evaluacion[] = [];
   const c = bloqueCria(periodo, datos);
   const cPrev = bloqueCriaAnterior(periodo, datos);
-  for (const [clave, indicador, unidad, decimales] of CRIA_VIGILADA) {
-    const meta = datos.metas[clave];
-    if (!meta) continue;
-    salida.push(
-      evaluar({
-        area: "Cría UCC",
-        ruta: "/cria",
-        indicador,
-        clave,
-        valor: c[clave] ?? null,
-        anterior: cPrev?.[clave] ?? null,
-        unidad,
-        decimales,
-        meta,
-      }),
-    );
+  if (granjaIncluye(granja, "ucc")) {
+    for (const [clave, indicador, unidad, decimales] of CRIA_VIGILADA) {
+      const meta = datos.metas[clave];
+      if (!meta) continue;
+      salida.push(
+        evaluar({
+          area: "Cría UCC",
+          ruta: "/cria",
+          indicador,
+          clave,
+          valor: c[clave] ?? null,
+          anterior: cPrev?.[clave] ?? null,
+          unidad,
+          decimales,
+          meta,
+        }),
+      );
+    }
   }
   const previo = mesAnterior(periodo, datos);
   for (const [fase, uid, area, prefijo] of LOTES_VIGILADOS) {
+    if (!granjaIncluye(granja, uid, fase)) continue;
     const b = bloqueLotes(datos, fase, uid, periodo);
     const bPrev = previo ? (faseUnidad(datos, fase, uid).mensual[previo] ?? {}) : {};
     const ruta = `/${fase}?unidad=${uid}`;
@@ -370,7 +377,7 @@ export function decidir(datos: DatosTablero, periodo: string, evs: Evaluacion[])
   return salida.sort((a, b) => orden[a.prioridad] - orden[b.prioridad]);
 }
 
-export function proyectar(datos: DatosTablero): Proyeccion {
+export function proyectar(datos: DatosTablero, granja = "total"): Proyeccion {
   const meses = mesesDe(datos);
   const mesActual = datos.generado.slice(0, 7);
   const cerrados = meses.filter((m) => m < mesActual);
@@ -378,11 +385,14 @@ export function proyectar(datos: DatosTablero): Proyeccion {
   // El año termina en diciembre: lo que falta son los meses aún no cerrados,
   // incluido el que corre (su parcial se reemplaza por el ritmo reciente).
   const mesesRestantes = mesActual.slice(0, 4) === anio ? 12 - Number(cerrados[cerrados.length - 1]?.slice(5) ?? 0) : 0;
-  const ceba = faseUnidad(datos, "ceba", "total");
+  const incluyeCria = granjaIncluye(granja, "ucc");
+  const unidadCeba = granja === "total" ? "total" : granja;
+  const ceba = granjaIncluye(granja, unidadCeba, "ceba") ? faseUnidad(datos, "ceba", unidadCeba) : faseUnidad(datos, "ceba", "__ninguna__");
+  const destetadosDe = (mes: string) => (incluyeCria ? (datos.cria.mensual[mes]?.destetados ?? null) : null);
 
   const serie = meses.map((mes) => ({
     mes,
-    destetados: datos.cria.mensual[mes]?.destetados ?? null,
+    destetados: destetadosDe(mes),
     vendidos: ceba.mensual[mes]?.ventas_planta ?? null,
     enCurso: mes >= mesActual,
   }));
@@ -397,16 +407,18 @@ export function proyectar(datos: DatosTablero): Proyeccion {
   const vendidosMes = promedio(recientes.map((m) => ceba.mensual[m]?.ventas_planta ?? null));
   const kgMes = promedio(recientes.map((m) => ceba.mensual[m]?.kg_vendidos ?? null));
 
-  const destetadosAcumulado = datos.cria.anual.destetados ?? 0;
+  const destetadosAcumulado = incluyeCria ? (datos.cria.anual.destetados ?? 0) : 0;
   const vendidosAcumulado = ceba.anual.ventas_planta ?? 0;
   const kgAcumulado = ceba.anual.kg_vendidos ?? 0;
-  const destetadosCerrados = suma(cerrados.map((m) => datos.cria.mensual[m]?.destetados ?? null));
+  const destetadosCerrados = suma(cerrados.map(destetadosDe));
   const vendidosCerrados = suma(cerrados.map((m) => ceba.mensual[m]?.ventas_planta ?? null));
   const kgCerrados = suma(cerrados.map((m) => ceba.mensual[m]?.kg_vendidos ?? null));
-  const madres = datos.cria.anual.madres ?? null;
+  const madres = incluyeCria ? (datos.cria.anual.madres ?? null) : null;
   const metaDha = datos.metas.dha?.meta ?? null;
 
   return {
+    incluyeCria,
+    incluyeCeba: Object.keys(ceba.mensual).length > 0,
     mesesCerrados: cerrados,
     destetadosAcumulado,
     destetadosMes,
@@ -422,9 +434,10 @@ export function proyectar(datos: DatosTablero): Proyeccion {
   };
 }
 
-export function peoresLotes(datos: DatosTablero, periodo: string, limite = 8): LoteEvaluado[] {
+export function peoresLotes(datos: DatosTablero, periodo: string, granja = "total", limite = 8): LoteEvaluado[] {
   const salida: LoteEvaluado[] = [];
   for (const [fase, uid, area, prefijo] of LOTES_VIGILADOS) {
+    if (!granjaIncluye(granja, uid, fase)) continue;
     const fu = faseUnidad(datos, fase, uid);
     for (const lote of fu.lotes) {
       if (!lote.evaluable || lote.estado !== "Cerrado") continue;
@@ -444,8 +457,13 @@ export function peoresLotes(datos: DatosTablero, periodo: string, limite = 8): L
     .slice(0, limite);
 }
 
-export function inteligenciaDe(datos: DatosTablero, periodo: string, etiquetaPeriodo: string): Inteligencia {
-  const evs = evaluaciones(datos, periodo);
+export function inteligenciaDe(
+  datos: DatosTablero,
+  periodo: string,
+  etiquetaPeriodo: string,
+  granja = "total",
+): Inteligencia {
+  const evs = evaluaciones(datos, periodo, granja);
   const incumplimientos = evs
     .filter((e) => e.estado === "bad" || e.estado === "warn")
     .sort((a, b) => b.gravedad - a.gravedad);
@@ -455,7 +473,7 @@ export function inteligenciaDe(datos: DatosTablero, periodo: string, etiquetaPer
     evaluaciones: evs,
     incumplimientos,
     decisiones: decidir(datos, periodo, evs),
-    proyeccion: proyectar(datos),
-    peoresLotes: peoresLotes(datos, periodo),
+    proyeccion: proyectar(datos, granja),
+    peoresLotes: peoresLotes(datos, periodo, granja),
   };
 }

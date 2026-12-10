@@ -1228,6 +1228,46 @@ textarea {
   white-space: normal;
 }
 
+/* Ficha del lote elegido en el filtro: acompaña a todas las vistas, así que
+   se distingue del resto con el tinte de la marca y un borde completo. */
+.porcicola__ficha {
+  display: grid;
+  gap: var(--espacio-4);
+  padding: var(--espacio-4) var(--espacio-5);
+  border: 1px solid color-mix(in srgb, var(--primario) 30%, var(--borde));
+  border-radius: var(--radio);
+  background: color-mix(in srgb, var(--primario) 5%, var(--superficie));
+}
+
+.porcicola__ficha-cabecera {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--espacio-3);
+  align-items: start;
+}
+
+.porcicola__ficha-cabecera h2 {
+  margin: 0 0 var(--espacio-1);
+  font-size: 1.2rem;
+}
+
+.porcicola__ficha-cabecera p {
+  margin: 0;
+}
+
+.porcicola__ficha-estado {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--espacio-2);
+  align-items: center;
+}
+
+.porcicola__ficha-causas {
+  margin: 0;
+  font-size: 0.84rem;
+}
+
 /* ── Inteligencia gerencial ─────────────────────────────────────────────── */
 
 /* El estado general es la primera lectura de la pantalla: un bloque teñido

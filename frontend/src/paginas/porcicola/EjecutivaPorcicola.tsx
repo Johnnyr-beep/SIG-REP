@@ -2,12 +2,16 @@ import { Tarjeta } from "@/componentes/comunes";
 import {
   COLORES,
   CRIA_EJECUTIVA,
+  FASES_POR_GRANJA,
+  GRANJAS,
   bloqueCria,
   bloqueCriaAnterior,
   bloqueLotes,
   etiquetaPeriodo,
   faseUnidad,
   fmt,
+  granjaDeAlerta,
+  granjaIncluye,
   mesAnterior,
   mesCorto,
   mesesDe,
@@ -29,6 +33,8 @@ type Fase = "precebo" | "ceba";
 
 export function EjecutivaPorcicola() {
   const { datos, filtros } = useTablero();
+  const granja = GRANJAS.includes(filtros.unidad) ? filtros.unidad : "total";
+  const verCria = granja === "total" || granja === "ucc";
   const c = bloqueCria(filtros.periodo, datos);
   const p = bloqueCriaAnterior(filtros.periodo, datos);
   const previo = mesAnterior(filtros.periodo, datos);
@@ -91,17 +97,19 @@ export function EjecutivaPorcicola() {
     i2: Celda;
     i3: Celda;
     mort: [string, Semaforo];
-  }[] = [
-    {
-      unidad: "ucc",
-      fase: "Sitio 1 · Cría",
-      volumen: `${fmt(c.madres, 0)} madres`,
-      i1: ["D/H/A", fmt(c.dha, 1), semaforo(c.dha, datos.metas.dha)],
-      i2: ["Tasa parición", `${fmt(c.tasa_paricion, 1)} %`, semaforo(c.tasa_paricion, datos.metas.tasa_paricion)],
-      i3: ["Nac. vivos", fmt(c.nacidos_vivos, 1), semaforo(c.nacidos_vivos, datos.metas.nacidos_vivos)],
-      mort: [`${fmt(c.pct_mort_predestete, 1)} % pre-destete`, semaforo(c.pct_mort_predestete, datos.metas.pct_mort_predestete)],
-    },
-  ];
+  }[] = verCria
+    ? [
+        {
+          unidad: "ucc",
+          fase: "Sitio 1 · Cría",
+          volumen: `${fmt(c.madres, 0)} madres`,
+          i1: ["D/H/A", fmt(c.dha, 1), semaforo(c.dha, datos.metas.dha)],
+          i2: ["Tasa parición", `${fmt(c.tasa_paricion, 1)} %`, semaforo(c.tasa_paricion, datos.metas.tasa_paricion)],
+          i3: ["Nac. vivos", fmt(c.nacidos_vivos, 1), semaforo(c.nacidos_vivos, datos.metas.nacidos_vivos)],
+          mort: [`${fmt(c.pct_mort_predestete, 1)} % pre-destete`, semaforo(c.pct_mort_predestete, datos.metas.pct_mort_predestete)],
+        },
+      ]
+    : [];
   const ejes: [Fase, string, string, string, string, string][] = [
     ["precebo", "ucc", "Sitio 2 · Precebo", "nursery_gdp", "nursery_ca", "nursery_mort"],
     ["precebo", "magua", "Sitio 2 · Precebo", "nursery_gdp", "nursery_ca", "nursery_mort"],
@@ -109,6 +117,7 @@ export function EjecutivaPorcicola() {
     ["ceba", "gloria", "Sitio 3 · Ceba", "finishing_gdp", "finishing_ca", "finishing_mort"],
   ];
   for (const [f, u, etiqueta, mg, mca, mm] of ejes) {
+    if (!granjaIncluye(granja, u, f)) continue;
     const b = bloque(f, u);
     filas.push({
       unidad: u,
@@ -122,23 +131,40 @@ export function EjecutivaPorcicola() {
   }
 
   const ka = datos.cria.kpi_agriness;
+  const tarjetasLotes: [string, Fase, string, string, string, string, number][] = [
+    ["Precebo · GDP", "precebo", "total", "gdp", "g/d", "nursery_gdp", 0],
+    ["Precebo · CA", "precebo", "total", "ca", "", "nursery_ca", 2],
+    ["Precebo · % Mortalidad", "precebo", "total", "pct_mortalidad", "%", "nursery_mort", 1],
+    ["Ceba La Gloria · GDP", "ceba", "gloria", "gdp", "g/d", "finishing_gdp", 0],
+    ["Ceba La Gloria · % Mort.", "ceba", "gloria", "pct_mortalidad", "%", "finishing_mort", 1],
+    ["Ceba La Magua · GDP", "ceba", "magua", "gdp", "g/d", "finishing_gdp", 0],
+    ["Ceba La Magua · % Mort.", "ceba", "magua", "pct_mortalidad", "%", "finishing_mort", 1],
+  ];
+  // Con una granja elegida, las tarjetas de precebo son las de esa granja, no el total.
+  const tarjetasVisibles = tarjetasLotes
+    .filter(([, f, u]) => (u === "total" ? (FASES_POR_GRANJA[granja] ?? []).includes(f) : granjaIncluye(granja, u, f)))
+    .map((t): typeof t => {
+      const [titulo, f, u, ...resto] = t;
+      if (u !== "total" || granja === "total") return t;
+      const corto = datos.unidades[granja as keyof typeof datos.unidades]?.corto ?? granja;
+      return [titulo.replace("Precebo", `Precebo ${corto}`), f, granja, ...resto];
+    });
+  const nombreGranja = granja === "total" ? null : (datos.unidades[granja as keyof typeof datos.unidades]?.nombre ?? granja);
 
   return (
     <>
-      <h2 className="porcicola__titulo-seccion">Cría — UCC (Granja Sabrosa)</h2>
-      <TarjetasCria defs={CRIA_EJECUTIVA} actual={c} anterior={p} />
+      {verCria ? (
+        <>
+          <h2 className="porcicola__titulo-seccion">Cría — UCC (Granja Sabrosa)</h2>
+          <TarjetasCria defs={CRIA_EJECUTIVA} actual={c} anterior={p} />
+        </>
+      ) : null}
 
       <h2 className="porcicola__titulo-seccion">
-        Precebo y Ceba (lotes evaluables cerrados en el periodo)
+        Precebo y Ceba{nombreGranja ? ` · ${nombreGranja}` : ""} (lotes evaluables cerrados en el periodo)
       </h2>
       <section className="rejilla rejilla--indicadores porcicola__kpis">
-        {tarjetaLote("Precebo · GDP", "precebo", "total", "gdp", "g/d", "nursery_gdp", 0)}
-        {tarjetaLote("Precebo · CA", "precebo", "total", "ca", "", "nursery_ca", 2)}
-        {tarjetaLote("Precebo · % Mortalidad", "precebo", "total", "pct_mortalidad", "%", "nursery_mort", 1)}
-        {tarjetaLote("Ceba La Gloria · GDP", "ceba", "gloria", "gdp", "g/d", "finishing_gdp", 0)}
-        {tarjetaLote("Ceba La Gloria · % Mort.", "ceba", "gloria", "pct_mortalidad", "%", "finishing_mort", 1)}
-        {tarjetaLote("Ceba La Magua · GDP", "ceba", "magua", "gdp", "g/d", "finishing_gdp", 0)}
-        {tarjetaLote("Ceba La Magua · % Mort.", "ceba", "magua", "pct_mortalidad", "%", "finishing_mort", 1)}
+        {tarjetasVisibles.map(([t, f, u, clave, un, cm, dec]) => tarjetaLote(t, f, u, clave, un, cm, dec))}
       </section>
 
       <div className="inteligencia__dos-columnas">
@@ -211,24 +237,48 @@ export function EjecutivaPorcicola() {
       </div>
 
       <div className="inteligencia__dos-columnas">
-        <Tarjeta titulo="UCC · D/H/A y tasa de parición (KPI Agriness)">
-          <Grafico
-            opcion={opcionLineas(
-              meses.map(mesCorto),
-              [
-                { name: "D/H/A", data: meses.map((m) => ka.PIGS_WEANED_MATED_FEMALE_YEAR?.[m] ?? null), color: COLORES.marca },
-                { name: "Tasa parición %", data: meses.map((m) => ka.FARROWING_RATE?.[m] ?? null), yAxisIndex: 1, color: COLORES.azul },
-              ],
-              [{ name: "D/H/A", scale: true }, { name: "%", scale: true }],
-              [
-                ...(datos.metas.dha ? [{ name: "D/H/A", y: datos.metas.dha.meta, color: COLORES.marca }] : []),
-                ...(datos.metas.tasa_paricion ? [{ name: "parición", y: datos.metas.tasa_paricion.meta, yi: 1, color: COLORES.azul }] : []),
-              ],
-            )}
+        {verCria ? (
+          <Tarjeta titulo="UCC · D/H/A y tasa de parición (KPI Agriness)">
+            <Grafico
+              opcion={opcionLineas(
+                meses.map(mesCorto),
+                [
+                  { name: "D/H/A", data: meses.map((m) => ka.PIGS_WEANED_MATED_FEMALE_YEAR?.[m] ?? null), color: COLORES.marca },
+                  { name: "Tasa parición %", data: meses.map((m) => ka.FARROWING_RATE?.[m] ?? null), yAxisIndex: 1, color: COLORES.azul },
+                ],
+                [{ name: "D/H/A", scale: true }, { name: "%", scale: true }],
+                [
+                  ...(datos.metas.dha ? [{ name: "D/H/A", y: datos.metas.dha.meta, color: COLORES.marca }] : []),
+                  ...(datos.metas.tasa_paricion ? [{ name: "parición", y: datos.metas.tasa_paricion.meta, yi: 1, color: COLORES.azul }] : []),
+                ],
+              )}
+            />
+          </Tarjeta>
+        ) : (
+          <Tarjeta titulo={`${nombreGranja} · GDP de lotes cerrados por mes`}>
+            <Grafico
+              opcion={opcionLineas(
+                meses.map(mesCorto),
+                (FASES_POR_GRANJA[granja] ?? []).map((f) => ({
+                  name: f === "precebo" ? "Precebo" : "Ceba",
+                  data: meses.map((m) => faseUnidad(datos, f, granja).mensual[m]?.gdp ?? null),
+                  color: f === "precebo" ? COLORES.azul : COLORES.marca,
+                })),
+                [{ name: "g/d", scale: true }],
+                (FASES_POR_GRANJA[granja] ?? []).flatMap((f) => {
+                  const meta = datos.metas[f === "precebo" ? "nursery_gdp" : "finishing_gdp"];
+                  return meta ? [{ name: f === "precebo" ? "precebo" : "ceba", y: meta.meta, color: f === "precebo" ? COLORES.azul : COLORES.marca }] : [];
+                }),
+              )}
+            />
+          </Tarjeta>
+        )}
+        <Tarjeta titulo={`Alertas activas${nombreGranja ? ` · ${nombreGranja}` : ""}`}>
+          <ListaAlertas
+            alertas={datos.alertas
+              .filter((a) => granja === "total" || granjaDeAlerta(a.titulo, datos) === granja)
+              .slice(0, 7)}
           />
-        </Tarjeta>
-        <Tarjeta titulo="Alertas activas">
-          <ListaAlertas alertas={datos.alertas.slice(0, 7)} />
         </Tarjeta>
       </div>
     </>

@@ -1,17 +1,20 @@
 import { Tarjeta } from "@/componentes/comunes";
-import { COLORES, fmt } from "@/componentes/porcicola/base";
+import { COLORES, GRANJAS, fmt, granjaDeAlerta } from "@/componentes/porcicola/base";
 import { Grafico } from "@/componentes/porcicola/Grafico";
 import { ListaAlertas, Pastilla, useTablero } from "@/componentes/porcicola/tablero";
 
 export function AlertasPorcicola() {
-  const { datos } = useTablero();
+  const { datos, filtros } = useTablero();
+  const granja = GRANJAS.includes(filtros.unidad) ? filtros.unidad : "total";
+  const nombreGranja = granja === "total" ? null : (datos.unidades[granja as keyof typeof datos.unidades]?.nombre ?? granja);
+  const alertas = datos.alertas.filter((a) => granja === "total" || granjaDeAlerta(a.titulo, datos) === granja);
   const r = datos.calidad.retraso_registro;
   const categorias = Object.keys(r);
   return (
     <>
       <div className="inteligencia__dos-columnas">
-        <Tarjeta titulo="Indicadores fuera de meta">
-          <ListaAlertas alertas={datos.alertas} />
+        <Tarjeta titulo={`Indicadores fuera de meta${nombreGranja ? ` · ${nombreGranja}` : ""}`}>
+          <ListaAlertas alertas={alertas} />
         </Tarjeta>
         <Tarjeta titulo="Calidad de datos en Agriness">
           <ListaAlertas alertas={datos.calidad.anomalias} />

@@ -4,7 +4,7 @@ import { Link } from "react-router-dom";
 import { Distintivo, Tarjeta, Vacio } from "@/componentes/comunes";
 import type { Tono } from "@/componentes/comunes";
 import { Indicador } from "@/componentes/indicadores";
-import { COLORES, etiquetaPeriodo, fmt, mesAnterior, mesCorto } from "@/componentes/porcicola/base";
+import { COLORES, GRANJAS, etiquetaPeriodo, fmt, granjaDeAlerta, mesAnterior, mesCorto } from "@/componentes/porcicola/base";
 import type { Semaforo } from "@/componentes/porcicola/base";
 import { Grafico, opcionLineas } from "@/componentes/porcicola/Grafico";
 import { inteligenciaDe } from "@/componentes/porcicola/inteligencia";
@@ -56,14 +56,18 @@ const conBusqueda = (ruta: string) => {
 
 export function InteligenciaGerencialPorcicola() {
   const { datos, filtros } = useTablero();
-  const etiqueta = etiquetaPeriodo(filtros.periodo, datos);
+  const granja = GRANJAS.includes(filtros.unidad) ? filtros.unidad : "total";
+  const nombreGranja = granja === "total" ? null : (datos.unidades[granja as keyof typeof datos.unidades]?.nombre ?? granja);
+  const etiqueta = `${etiquetaPeriodo(filtros.periodo, datos)}${nombreGranja ? ` · ${nombreGranja}` : ""}`;
   const ig = useMemo(
-    () => inteligenciaDe(datos, filtros.periodo, etiqueta),
-    [datos, filtros.periodo, etiqueta],
+    () => inteligenciaDe(datos, filtros.periodo, etiqueta, granja),
+    [datos, filtros.periodo, etiqueta, granja],
   );
   const estado = ESTADO[ig.diagnostico.estado];
   const previo = mesAnterior(filtros.periodo, datos);
-  const operativas = datos.alertas;
+  const operativas = datos.alertas.filter(
+    (a) => granja === "total" || granjaDeAlerta(a.titulo, datos) === granja,
+  );
   const calidad = datos.calidad.anomalias.filter((a) => a.nivel !== "ok");
   const { conteo } = ig.diagnostico;
 
@@ -108,22 +112,26 @@ export function InteligenciaGerencialPorcicola() {
           nota={`${conteo.na} sin dato o sin meta en el período`}
           tono={conteo.ok > 0 && conteo.bad === 0 ? "exito" : undefined}
         />
-        <Indicador
-          etiqueta="Destetados"
-          valor={fmt(ig.proyeccion.destetadosAcumulado, 0)}
-          tamano="mediano"
-          nota={
-            ig.proyeccion.destetadosMes !== null
-              ? `${fmt(ig.proyeccion.destetadosMes, 0)} por mes en los últimos cerrados`
-              : "Acumulado del año"
-          }
-        />
-        <Indicador
-          etiqueta="Vendidos a planta"
-          valor={fmt(ig.proyeccion.vendidosAcumulado, 0)}
-          tamano="mediano"
-          nota={`${fmt(ig.proyeccion.kgAcumulado, 0)} kg en el año`}
-        />
+        {ig.proyeccion.incluyeCria ? (
+          <Indicador
+            etiqueta="Destetados"
+            valor={fmt(ig.proyeccion.destetadosAcumulado, 0)}
+            tamano="mediano"
+            nota={
+              ig.proyeccion.destetadosMes !== null
+                ? `${fmt(ig.proyeccion.destetadosMes, 0)} por mes en los últimos cerrados`
+                : "Acumulado del año"
+            }
+          />
+        ) : null}
+        {ig.proyeccion.incluyeCeba ? (
+          <Indicador
+            etiqueta="Vendidos a planta"
+            valor={fmt(ig.proyeccion.vendidosAcumulado, 0)}
+            tamano="mediano"
+            nota={`${fmt(ig.proyeccion.kgAcumulado, 0)} kg en el año`}
+          />
+        ) : null}
         <Indicador
           etiqueta="Lotes a revisar"
           valor={ig.peoresLotes.length}
@@ -310,56 +318,71 @@ function Pronostico({ p }: { p: Proyeccion }) {
   return (
     <>
       <div className="rejilla rejilla--indicadores gerencial__pronostico-cifras">
-        <Indicador
-          etiqueta="Destetados · cierre estimado"
-          valor={fmt(p.destetadosCierre, 0)}
-          tamano="mediano"
-          nota={
-            p.mesesCerrados.length
-              ? `${fmt(p.destetadosAcumulado, 0)} a la fecha · ${p.mesesRestantes} meses por cerrar`
-              : "Sin meses cerrados para estimar"
-          }
-        />
-        <Indicador
-          etiqueta="Destetados · potencial a meta"
-          valor={fmt(p.destetadosPotencial, 0)}
-          tamano="mediano"
-          nota={
-            brecha !== null
-              ? brecha > 0
-                ? `${fmt(brecha, 0)} destetados por debajo del potencial del plantel`
-                : "El ritmo actual alcanza el potencial del plantel"
-              : "Madres activas × meta de D/H/A"
-          }
-          tono={brecha !== null ? (brecha > 0 ? "aviso" : "exito") : undefined}
-        />
-        <Indicador
-          etiqueta="Vendidos a planta · cierre"
-          valor={fmt(p.vendidosCierre, 0)}
-          tamano="mediano"
-          nota={`${fmt(p.vendidosAcumulado, 0)} a la fecha${p.vendidosMes !== null ? ` · ${fmt(p.vendidosMes, 0)} por mes` : ""}`}
-        />
-        <Indicador
-          etiqueta="Kilos a planta · cierre"
-          valor={fmt(p.kgCierre, 0)}
-          tamano="mediano"
-          nota={`${fmt(p.kgAcumulado, 0)} kg a la fecha`}
-        />
+        {p.incluyeCria ? (
+          <>
+            <Indicador
+              etiqueta="Destetados · cierre estimado"
+              valor={fmt(p.destetadosCierre, 0)}
+              tamano="mediano"
+              nota={
+                p.mesesCerrados.length
+                  ? `${fmt(p.destetadosAcumulado, 0)} a la fecha · ${p.mesesRestantes} meses por cerrar`
+                  : "Sin meses cerrados para estimar"
+              }
+            />
+            <Indicador
+              etiqueta="Destetados · potencial a meta"
+              valor={fmt(p.destetadosPotencial, 0)}
+              tamano="mediano"
+              nota={
+                brecha !== null
+                  ? brecha > 0
+                    ? `${fmt(brecha, 0)} destetados por debajo del potencial del plantel`
+                    : "El ritmo actual alcanza el potencial del plantel"
+                  : "Madres activas × meta de D/H/A"
+              }
+              tono={brecha !== null ? (brecha > 0 ? "aviso" : "exito") : undefined}
+            />
+          </>
+        ) : null}
+        {p.incluyeCeba ? (
+          <>
+            <Indicador
+              etiqueta="Vendidos a planta · cierre"
+              valor={fmt(p.vendidosCierre, 0)}
+              tamano="mediano"
+              nota={`${fmt(p.vendidosAcumulado, 0)} a la fecha${p.vendidosMes !== null ? ` · ${fmt(p.vendidosMes, 0)} por mes` : ""}`}
+            />
+            <Indicador
+              etiqueta="Kilos a planta · cierre"
+              valor={fmt(p.kgCierre, 0)}
+              tamano="mediano"
+              nota={`${fmt(p.kgAcumulado, 0)} kg a la fecha`}
+            />
+          </>
+        ) : null}
       </div>
+      {!p.incluyeCria && !p.incluyeCeba ? (
+        <p className="tenue">Esta granja no desteta ni vende a planta: su proyección se lee en Precebo.</p>
+      ) : null}
       <Grafico
         alto={280}
         opcion={opcionLineas(
           p.serie.map((s) => (s.enCurso ? `${mesCorto(s.mes)} (en curso)` : mesCorto(s.mes))),
           [
-            { name: "Destetados", data: p.serie.map((s) => s.destetados), color: COLORES.marca },
-            { name: "Vendidos a planta", data: p.serie.map((s) => s.vendidos), color: COLORES.verde },
+            ...(p.incluyeCria
+              ? [{ name: "Destetados", data: p.serie.map((s) => s.destetados), color: COLORES.marca }]
+              : []),
+            ...(p.incluyeCeba
+              ? [{ name: "Vendidos a planta", data: p.serie.map((s) => s.vendidos), color: COLORES.verde }]
+              : []),
           ],
           [{ scale: true }],
           [
-            ...(p.destetadosMes !== null
+            ...(p.incluyeCria && p.destetadosMes !== null
               ? [{ name: "ritmo destete", y: Math.round(p.destetadosMes), color: COLORES.marca }]
               : []),
-            ...(p.vendidosMes !== null
+            ...(p.incluyeCeba && p.vendidosMes !== null
               ? [{ name: "ritmo venta", y: Math.round(p.vendidosMes), color: COLORES.verde }]
               : []),
           ],

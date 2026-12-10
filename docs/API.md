@@ -1009,7 +1009,11 @@ estado. Un endpoint que falla queda en la bitácora y no detiene a los demás.
 **Tablero.** Al terminar cada carga, el mart (`porcicola_mart_service.py`,
 portado del conector validado con Zootecnia) construye **un solo JSON** y lo
 guarda en `porcicola_tablero`; `GET /porcicola/tablero` lo sirve tal cual y la
-pantalla filtra por período y unidad en el cliente. Claves principales de
+pantalla filtra en el cliente por período, granja (`unidad` = `ucc`, `magua`,
+`gloria`) y lote (`lote` = UUID): con una granja elegida cada vista muestra
+solo sus fases (UCC: cría y precebo; La Magua: precebo y ceba; La Gloria:
+ceba), y con un lote elegido aparece su ficha frente a las metas de su fase
+encima de cualquier vista. Claves principales de
 `payload`:
 
 | Clave | Contenido |

@@ -8,6 +8,7 @@ import {
   exportarCsv,
   faseUnidad,
   fmt,
+  loteElegido,
   mesAnterior,
   mesCorto,
   semaforo,
@@ -20,7 +21,9 @@ export function LotesPorcicola({ fase }: { fase: FasePorcicola }) {
   const { datos, filtros } = useTablero();
   const precebo = fase === "precebo";
   const unidades = precebo ? ["total", "ucc", "magua"] : ["total", "gloria", "magua"];
+  // La Gloria no tiene precebo ni UCC ceba: con esa granja elegida se muestra el total de la fase.
   const unidad = unidades.includes(filtros.unidad) ? filtros.unidad : "total";
+  const granjaSinFase = filtros.unidad !== "" && filtros.unidad !== "total" && unidad === "total";
   const B = faseUnidad(datos, fase, unidad);
   const b = bloqueLotes(datos, fase, unidad, filtros.periodo);
   const mes = (m: string) => B.mensual[m] ?? {};
@@ -29,7 +32,8 @@ export function LotesPorcicola({ fase }: { fase: FasePorcicola }) {
   const prefijo = precebo ? "nursery_" : "finishing_";
   const claveMeta = (k: string | null) => (k ? `${prefijo}${k}` : null);
   const meses = Object.keys(B.mensual).sort();
-  const lotes = B.lotes;
+  const loteFiltro = loteElegido(datos, filtros);
+  const lotes = loteFiltro ? B.lotes.filter((l) => l.uuid === loteFiltro.ficha.uuid) : B.lotes;
   const evaluables = lotes.filter((l) => l.evaluable);
   const metas = datos.metas;
   const metaGdp = metas[`${prefijo}gdp`];
@@ -49,6 +53,16 @@ export function LotesPorcicola({ fase }: { fase: FasePorcicola }) {
     <>
       <p className="suave porcicola__leyenda">
         {titulo}. Inventario estimado en lotes abiertos: <strong>{fmt(B.inventario_estimado, 0)}</strong> animales.
+        {granjaSinFase ? (
+          <>
+            {" "}
+            <strong>
+              {datos.unidades[filtros.unidad as keyof typeof datos.unidades]?.nombre ?? filtros.unidad} no tiene{" "}
+              {precebo ? "precebo" : "ceba"}
+            </strong>
+            : se muestra el total de la fase.
+          </>
+        ) : null}
       </p>
       <h2 className="porcicola__titulo-seccion">
         {precebo ? "Precebo" : "Ceba"} — {unidad === "total" ? "todas las unidades" : (datos.unidades[unidad as keyof typeof datos.unidades]?.nombre ?? unidad)} ·{" "}
@@ -224,7 +238,12 @@ export function LotesPorcicola({ fase }: { fase: FasePorcicola }) {
       </div>
 
       <Tarjeta
-        titulo={`Tabla de lotes (${lotes.length})`}
+        titulo={loteFiltro ? `Lote ${loteFiltro.ficha.lote} en la tabla de ${precebo ? "precebo" : "ceba"}` : `Tabla de lotes (${lotes.length})`}
+        descripcion={
+          loteFiltro && lotes.length === 0
+            ? `El lote elegido pertenece a ${loteFiltro.fase === "precebo" ? "Precebo" : "Ceba"}; quite el filtro de lote o cambie de pestaña.`
+            : undefined
+        }
         acciones={
           <button type="button" className="boton boton--pequeno" onClick={() => exportarCsv(`porcicola_lotes_${fase}`, lotes)}>
             ⬇ CSV

@@ -12,6 +12,7 @@ import type {
   DatosTablero,
   FasePorcicola,
   FaseUnidad,
+  LoteFicha,
   MetaTablero,
 } from "@/api/tiposPorcicola";
 
@@ -72,7 +73,73 @@ export interface FiltrosTablero {
   /** `anual` o `AAAA-MM`. */
   periodo: string;
   comparar: Comparacion;
+  /** Granja: `total`, `ucc`, `magua` o `gloria`. */
   unidad: string;
+  /** UUID del lote elegido; vacío si no hay filtro. */
+  lote: string;
+}
+
+/** Granjas en el orden del flujo productivo. */
+export const GRANJAS: readonly string[] = ["ucc", "magua", "gloria"];
+
+/** Fases que tienen lotes en cada granja: UCC solo precebo, La Gloria solo ceba. */
+export const FASES_POR_GRANJA: Record<string, readonly FasePorcicola[]> = {
+  total: ["precebo", "ceba"],
+  ucc: ["precebo"],
+  magua: ["precebo", "ceba"],
+  gloria: ["ceba"],
+};
+
+/** ¿La granja elegida incluye esta fase y unidad? `total` incluye todo. */
+export function granjaIncluye(granja: string, unidad: string, fase?: FasePorcicola): boolean {
+  if (granja === "total") return true;
+  if (unidad !== granja) return false;
+  return fase ? (FASES_POR_GRANJA[granja] ?? []).includes(fase) : true;
+}
+
+/** Granja de un texto de alerta («Ceba La Magua · …», «UCC · …»); `null` si no se reconoce. */
+export function granjaDeAlerta(titulo: string, datos: DatosTablero): string | null {
+  const cabeza = titulo.split("·")[0] ?? "";
+  for (const g of GRANJAS) {
+    const u = datos.unidades[g as keyof DatosTablero["unidades"]];
+    if (u && (cabeza.includes(u.corto) || cabeza.includes(u.nombre))) return g;
+  }
+  return null;
+}
+
+export interface LoteCatalogo {
+  ficha: LoteFicha;
+  fase: FasePorcicola;
+}
+
+/**
+ * Todos los lotes del tablero, una vez cada uno. El mart repite cada lote en
+ * el bloque `total` y en el de su unidad, y un wean-to-finish aparece en Ceba
+ * con `stage` nursery: se queda la primera aparición por UUID.
+ */
+export function catalogoLotes(datos: DatosTablero): LoteCatalogo[] {
+  const vistos = new Set<string>();
+  const salida: LoteCatalogo[] = [];
+  for (const fase of ["precebo", "ceba"] as const) {
+    for (const [unidad, bloque] of Object.entries(datos.lotes[fase])) {
+      if (unidad === "total") continue;
+      for (const ficha of bloque.lotes) {
+        if (vistos.has(ficha.uuid)) continue;
+        vistos.add(ficha.uuid);
+        salida.push({ ficha, fase });
+      }
+    }
+  }
+  return salida.sort(
+    (a, b) =>
+      (b.ficha.fecha_entrada ?? "").localeCompare(a.ficha.fecha_entrada ?? "") ||
+      a.ficha.lote.localeCompare(b.ficha.lote),
+  );
+}
+
+export function loteElegido(datos: DatosTablero, filtros: FiltrosTablero): LoteCatalogo | null {
+  if (!filtros.lote) return null;
+  return catalogoLotes(datos).find((l) => l.ficha.uuid === filtros.lote) ?? null;
 }
 
 /** Meses con datos de cría, ordenados; es el eje de todas las series. */
