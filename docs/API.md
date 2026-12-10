@@ -1029,6 +1029,19 @@ Convención distinta al resto de la API: los indicadores son `number | null`
 (medidas zootécnicas con dos decimales; porcentajes en 0–100). `null` sigue
 siendo «no calculable», nunca `0`.
 
+**Inteligencia gerencial.** La vista `/inteligencia-gerencial` no tiene
+endpoint propio: se deduce en el cliente del mismo `payload`
+(`frontend/src/componentes/porcicola/inteligencia.ts`). Evalúa contra `metas`
+diez indicadores de Cría y GDP/CA/mortalidad de cada fase y unidad en el
+período elegido, resume el estado (crítico si ≥ 3 fuera de tolerancia o más
+del 25 %), ordena los incumplimientos por desvío sobre tolerancia, deduce
+decisiones con reglas fijas (parición → celo y diagnóstico; mortalidad
+pre-destete → maternidad con la causa principal del pareto; DNP → vacías;
+mortalidad o CA de lotes → sanidad o alimento; anomalías → registro en
+Agriness), proyecta el cierre del año con el ritmo de los tres últimos meses
+cerrados y lista los lotes cerrados fuera de meta. En el mes en curso avisa
+que la lectura es provisional.
+
 **Metas.** Arrancan con los valores del documento de diseño (§6.4; migración
 0028) y se ajustan desde Parametrización; el tablero las aplica en la próxima
 construcción (`POST /porcicola/tablero/reconstruir` lo hace sin ir a Agriness).

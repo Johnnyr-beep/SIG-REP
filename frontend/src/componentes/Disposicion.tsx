@@ -179,6 +179,7 @@ const MENU_PORCICOLA: GrupoNav[] = [
     titulo: "Tableros gerenciales",
     items: [
       { ruta: "/", etiqueta: "Ejecutiva", icono: "◱", permiso: "PERMISO_PORCICOLA_CONSULTAR_TABLERO" },
+      { ruta: "/inteligencia-gerencial", etiqueta: "Inteligencia gerencial", icono: "◎", permiso: "PERMISO_PORCICOLA_CONSULTAR_TABLERO" },
       { ruta: "/cria", etiqueta: "Cría (UCC)", icono: "◈", permiso: "PERMISO_PORCICOLA_CONSULTAR_TABLERO" },
       { ruta: "/precebo", etiqueta: "Precebo", icono: "▤", permiso: "PERMISO_PORCICOLA_CONSULTAR_TABLERO" },
       { ruta: "/ceba", etiqueta: "Ceba", icono: "▦", permiso: "PERMISO_PORCICOLA_CONSULTAR_TABLERO" },
@@ -319,6 +320,7 @@ const TITULOS: Record<string, string> = {
 /** Rutas del tablero porcino de Agroporcícola. */
 const TITULOS_PORCICOLA: Record<string, string> = {
   "/": "Dashboard gerencial de producción",
+  "/inteligencia-gerencial": "Inteligencia gerencial",
   "/cria": "Cría · UCC",
   "/precebo": "Precebo",
   "/ceba": "Ceba",

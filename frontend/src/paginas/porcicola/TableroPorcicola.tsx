@@ -8,6 +8,7 @@ import { fechaHora } from "@/utilidades/formato";
 
 const VISTAS = [
   { ruta: "/", etiqueta: "Ejecutiva" },
+  { ruta: "/inteligencia-gerencial", etiqueta: "Inteligencia gerencial" },
   { ruta: "/cria", etiqueta: "Cría (UCC)" },
   { ruta: "/precebo", etiqueta: "Precebo" },
   { ruta: "/ceba", etiqueta: "Ceba" },

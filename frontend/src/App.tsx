@@ -71,6 +71,11 @@ const TableroPorcicola = lazy(() =>
 const EjecutivaPorcicola = lazy(() =>
   import("@/paginas/porcicola/EjecutivaPorcicola").then((m) => ({ default: m.EjecutivaPorcicola })),
 );
+const InteligenciaGerencialPorcicola = lazy(() =>
+  import("@/paginas/porcicola/InteligenciaGerencialPorcicola").then((m) => ({
+    default: m.InteligenciaGerencialPorcicola,
+  })),
+);
 const CriaPorcicola = lazy(() =>
   import("@/paginas/porcicola/CriaPorcicola").then((m) => ({ default: m.CriaPorcicola })),
 );
@@ -324,6 +329,7 @@ export function App() {
               }
             >
               <Route index element={<EjecutivaPorcicola />} />
+              <Route path="inteligencia-gerencial" element={<InteligenciaGerencialPorcicola />} />
               <Route path="cria" element={<CriaPorcicola />} />
               <Route path="precebo" element={<LotesPorcicola fase="precebo" />} />
               <Route path="ceba" element={<LotesPorcicola fase="ceba" />} />
