@@ -173,7 +173,7 @@ export function ContenidoGerencial({ data }: { data: RespuestaInteligenciaGerenc
           tono={tonoVariacion(diagnostico.mes_anterior?.variacion_venta)}
         />
         <Indicador
-          etiqueta="Margen bruto"
+          etiqueta="Utilidad bruta"
           valor={porcentaje(ind.margen_porcentaje)}
           nota={
             ind.margen_valor !== null
@@ -285,12 +285,12 @@ export function ContenidoGerencial({ data }: { data: RespuestaInteligenciaGerenc
         </Tarjeta>
         <Tarjeta
           id="gerencial-margen"
-          titulo="Margen negativo"
+          titulo="Utilidad bruta negativa"
           descripcion={`Productos que pierden dinero con el costo de facturación. ${alertas.totales.margen_negativo ?? 0} en total.`}
         >
           <ListaAlertas
             alertas={alertas.margen_negativo}
-            vacio="Ningún producto con margen negativo."
+            vacio="Ningún producto con utilidad bruta negativa."
             enlace={(alerta) => enlaces.producto(alerta.nombre)}
           />
         </Tarjeta>
@@ -576,7 +576,7 @@ function Rentabilidad({ ranking }: { ranking: RankingRentabilidadGerencial }) {
   return (
     <Tarjeta
       titulo={`Rentabilidad por ${eje.toLowerCase()}`}
-      descripcion={`Los que más margen dejan y los de peor margen con venta de al menos ${dineroCorto(ranking.venta_minima)}.${ranking.sin_margen > 0 ? ` ${numero(ranking.sin_margen)} sin margen calculable.` : ""}`}
+      descripcion={`Los que más utilidad bruta dejan y los de peor utilidad con venta de al menos ${dineroCorto(ranking.venta_minima)}.${ranking.sin_margen > 0 ? ` ${numero(ranking.sin_margen)} sin utilidad calculable.` : ""}`}
       sinRelleno
     >
       <div className="gerencial__ranking">
@@ -602,14 +602,14 @@ function TablaRentabilidad({
         <tr>
           <th>Nombre</th>
           <th className="numero">Venta</th>
-          <th className="numero">Margen</th>
+          <th className="numero">Utilidad bruta</th>
           <th className="numero">%</th>
         </tr>
       </thead>
       <tbody>
         {filas.length === 0 ? (
           <tr>
-            <td colSpan={4} className="tenue">Sin filas con margen calculable.</td>
+            <td colSpan={4} className="tenue">Sin filas con utilidad calculable.</td>
           </tr>
         ) : (
           filas.map((fila) => (

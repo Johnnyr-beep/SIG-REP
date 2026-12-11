@@ -40,8 +40,8 @@ _ENCABEZADOS_INDICADORES = [
     "Venta diaria requerida",
     "Venta año anterior",
     "Crecimiento",
-    "Margen valor",
-    "Margen %",
+    "Utilidad bruta",
+    "Porcentaje de utilidad",
     "Días hábiles",
     "Días trabajados",
     "Tickets",
@@ -167,7 +167,7 @@ def exportar_venta_diaria(datos: RespuestaVentaDiaria) -> bytes:
 def exportar_clientes(datos: RespuestaClientes) -> bytes:
     libro, hoja = _libro("Clientes", datos.periodo, str(datos.fecha_corte), datos.por)
 
-    hoja.append(["Clave", "Nombre", "Venta", "Kilos", "Margen %", "Participación"])
+    hoja.append(["Clave", "Nombre", "Venta", "Kilos", "Porcentaje de utilidad", "Participación"])
     _formatear_encabezado(hoja)
 
     for fila in datos.filas:

@@ -130,13 +130,13 @@ const COLUMNAS: DefinicionColumna[] = [
   },
   {
     clave: "margen_valor",
-    titulo: "Margen",
+    titulo: "Utilidad bruta",
     formula: FORMULAS.margen_valor,
     soloValor: true,
   },
   {
     clave: "margen_porcentaje",
-    titulo: "Margen %",
+    titulo: "Porcentaje de utilidad",
     formula: FORMULAS.margen_porcentaje,
     soloValor: true,
   },
@@ -160,9 +160,9 @@ export function EncabezadosIndicadores({
           <span className="encabezado">
             <span>
               {margenParcial && columna.clave === "margen_valor"
-                ? "Margen*"
+                ? "Utilidad bruta*"
                 : margenParcial && columna.clave === "margen_porcentaje"
-                  ? "Margen %*"
+                  ? "Porcentaje de utilidad*"
                   : columna.titulo}
               {columna.clave === "presupuesto" ||
               columna.clave === "venta" ||
@@ -182,7 +182,7 @@ export function EncabezadosIndicadores({
                 </p>
                 {columna.soloValor && medida === "kilos" ? (
                   <p className="tenue">
-                    El margen es un concepto monetario: midiendo en kilos no
+                    La utilidad bruta es un concepto monetario: midiendo en kilos no
                     aplica y se muestra «—».
                   </p>
                 ) : null}

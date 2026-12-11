@@ -92,8 +92,8 @@ function CostosMargen() {
             titulo="Costos y margen"
             descripcion={
               <>
-                Venta y costo acumulados al {fecha(data.fecha_corte)}. El margen solo se publica con
-                costo completo.{" "}
+                Venta y costo acumulados al {fecha(data.fecha_corte)}. La utilidad bruta solo se
+                publica con costo completo.{" "}
                 {estimadas > 0 ? (
                   <>
                     {numero(String(estimadas))} líneas son ventas que SIESA aún no acumuló: su
@@ -143,7 +143,7 @@ function CostosMargen() {
                 tono="aviso"
               />
               <Indicador
-                etiqueta={costoEsParcial ? "Margen parcial" : "Margen"}
+                etiqueta={costoEsParcial ? "Utilidad bruta parcial" : "Utilidad bruta"}
                 valor={porcentaje(data.consolidado.margen_porcentaje)}
                 nota={dinero(data.consolidado.margen_valor)}
                 tono={tonoMargen}

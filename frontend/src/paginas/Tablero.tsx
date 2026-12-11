@@ -307,7 +307,7 @@ export function Tablero() {
                 }
               />
               <Indicador
-                etiqueta="Margen parcial · líneas con costo"
+                etiqueta="Utilidad bruta parcial · líneas con costo"
                 valor={porcentaje(data.margen_parcial_porcentaje)}
                 nota={
                   <>
@@ -319,7 +319,7 @@ export function Tablero() {
                 }
                 pista={
                   <p className="formula">
-                    Margen calculado solo con líneas que tienen costo informado; no representa las líneas sin costo.
+                    Utilidad bruta calculada solo con líneas que tienen costo informado; no representa las líneas sin costo.
                   </p>
                 }
                 tono={
@@ -331,7 +331,7 @@ export function Tablero() {
                 }
               />
               <Indicador
-                etiqueta="Margen"
+                etiqueta="Utilidad bruta"
                 valor={porcentaje(data.consolidado.margen_porcentaje)}
                 nota={porMedida(data.consolidado.margen_valor, "valor")}
                 pista={

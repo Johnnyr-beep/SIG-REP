@@ -177,13 +177,13 @@ function VisualMargen({
     <section className="margen-visual" aria-labelledby="margen-visual-titulo">
       <div className="margen-visual__cabecera">
         <div>
-          <h3 id="margen-visual-titulo">Margen parcial por punto de venta</h3>
+          <h3 id="margen-visual-titulo">Utilidad bruta parcial por punto de venta</h3>
           <p className="tenue">
             Calculado solo sobre líneas con costo informado; se muestra la cobertura de cada punto.
           </p>
         </div>
         <p className="margen-visual__total">
-          <span>Margen parcial total</span>
+          <span>Utilidad bruta parcial total</span>
           <strong>{porcentaje(total.margen_parcial_porcentaje)}</strong>
           <small>{dinero(total.margen_parcial_valor)}</small>
         </p>

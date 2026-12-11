@@ -402,12 +402,14 @@ def _diagnostico(
             estado = EstadoGeneral.ATENCION
             motivos.append(f"Al ritmo actual el mes cerraría al {_pct(proyectado)} de la meta.")
         if margen_pct is None:
-            motivos.append("Margen no calculable: hay líneas sin costo en el corte.")
+            motivos.append("Utilidad bruta no calculable: hay líneas sin costo en el corte.")
         elif margen_pct < CERO:
             estado = EstadoGeneral.CRITICO
-            motivos.append(f"Margen negativo: {_pct(margen_pct)}. Se está perdiendo dinero.")
+            motivos.append(
+                f"Utilidad bruta negativa: {_pct(margen_pct)}. Se está perdiendo dinero."
+            )
         else:
-            motivos.append(f"Margen bruto {_pct(margen_pct)} sobre la venta sin impuesto.")
+            motivos.append(f"Utilidad bruta {_pct(margen_pct)} sobre la venta sin impuesto.")
         for etiqueta, comparacion in (
             ("mes anterior", mes_anterior),
             ("mismo mes del año anterior", anio_anterior),
@@ -680,7 +682,7 @@ def _alertas_margen_negativo(
                 severidad=Severidad.ALTA,
                 clave=fila.clave,
                 nombre=fila.nombre,
-                titulo="Margen negativo en el corte",
+                titulo="Utilidad bruta negativa en el corte",
                 detalle=(
                     f"Vendió {_pesos(fila.venta)} con costo de facturación "
                     f"{_pesos(fila.costo)}: pierde {_pesos(-margen)} "
