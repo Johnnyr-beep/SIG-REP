@@ -356,9 +356,9 @@ function TablaCostos({ titulo, etiqueta, filas, alta = false, variante }: { titu
                     <EncabezadoOrdenable clave="venta_por_kilo" titulo="Venta ÷ kilos" {...comun}>Venta kilo</EncabezadoOrdenable>
                     <EncabezadoOrdenable clave="costo" titulo="Costo promedio asignado por SIESA al facturar" {...comun}>Costo total</EncabezadoOrdenable>
                     <EncabezadoOrdenable clave="venta" {...comun}>Venta total</EncabezadoOrdenable>
-                    <EncabezadoOrdenable clave="margen_valor" titulo="Venta − Costo" {...comun}>Margen</EncabezadoOrdenable>
+                    <EncabezadoOrdenable clave="margen_valor" titulo="Venta − Costo" {...comun}>Utilidad bruta</EncabezadoOrdenable>
                     <EncabezadoOrdenable clave="costo_porcentaje" titulo="Costo ÷ Venta" {...comun}>Costo %</EncabezadoOrdenable>
-                    <EncabezadoOrdenable clave="margen_porcentaje" titulo="(Venta − Costo) ÷ Venta" {...comun}>Margen %</EncabezadoOrdenable>
+                    <EncabezadoOrdenable clave="margen_porcentaje" titulo="(Venta − Costo) ÷ Venta" {...comun}>Porcentaje de utilidad</EncabezadoOrdenable>
                     <EncabezadoOrdenable
                       clave="ultimo_costo_kilo"
                       titulo="Costo unitario del último ingreso al punto de venta según el kardex de SIESA (entradas EIN/EXC/EAC, sin traslados), ponderado por kilos. La fecha y la cobertura aparecen al pasar el cursor por la cifra"
