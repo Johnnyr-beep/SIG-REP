@@ -1835,6 +1835,42 @@ button.indicador {
   overflow: auto;
 }
 
+/* Lista de precios por PDV: quince columnas de precio; el ítem se queda fijo a
+   la izquierda y el menor/mayor de la fila se tiñe sin franjas ni bordes. */
+.precios-pdv__tabla th.precios-pdv__fija,
+.precios-pdv__tabla td.precios-pdv__fija {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  min-width: 18rem;
+  max-width: 26rem;
+  background: var(--superficie);
+  white-space: normal;
+}
+
+.precios-pdv__tabla thead th.precios-pdv__fija {
+  z-index: 3;
+}
+
+.precios-pdv__ref {
+  font-family: var(--fuente-mono, ui-monospace, monospace);
+  font-size: 0.78rem;
+  color: var(--texto-suave);
+  margin-right: var(--espacio-1);
+}
+
+.precios-pdv__min {
+  background: color-mix(in srgb, var(--exito) 12%, transparent);
+  color: var(--exito);
+  font-weight: 600;
+}
+
+.precios-pdv__max {
+  background: color-mix(in srgb, var(--peligro) 10%, transparent);
+  color: var(--peligro);
+  font-weight: 600;
+}
+
 .cruce-agro__detalle-toggle {
   display: inline-flex;
   align-items: center;

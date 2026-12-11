@@ -486,6 +486,33 @@ export interface RespuestaCostos {
   parametros_calculo: ParametrosCalculo;
 }
 
+/** `GET /reportes/precios-pdv`: una columna por lista de precios (caja o punto). */
+export interface ListaPrecios {
+  columna: string;
+  etiqueta: string;
+  codigo_co: string | null;
+  punto_venta: string | null;
+}
+
+export interface ItemListaPrecios {
+  /** Compañías de SIESA que traen el ítem; cada una aporta sus propias listas. */
+  companias: number[];
+  referencia: string;
+  descripcion: string;
+  unidad: string;
+  categoria: string;
+  precio_base: string | null;
+  /** Columna → precio; solo las listas con precio para este ítem. */
+  precios: Record<string, string>;
+}
+
+export interface RespuestaPreciosPdv {
+  listas: ListaPrecios[];
+  categorias: string[];
+  items: ItemListaPrecios[];
+  total_items_fuente: number;
+}
+
 export interface EstadoUltimoCosto {
   actualizado_en: string | null;
   registros: number;

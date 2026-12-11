@@ -45,6 +45,7 @@ import type {
   RespuestaCumplimiento,
   EstadoUltimoCosto,
   RespuestaCostos,
+  RespuestaPreciosPdv,
   ResultadoUltimoCosto,
   RespuestaTablero,
   RespuestaVentaDiaria,
@@ -320,6 +321,18 @@ export function useCostos(
         parametros: comoParametros(filtros),
       }),
     staleTime: 60_000,
+  });
+}
+
+/** Lista de precios vigente por punto; `puntoVenta` estrecha las columnas. */
+export function usePreciosPdv(puntoVenta?: string): UseQueryResult<RespuestaPreciosPdv> {
+  return useQuery({
+    queryKey: ["precios-pdv", puntoVenta ?? ""],
+    queryFn: () =>
+      peticion<RespuestaPreciosPdv>("/reportes/precios-pdv", {
+        parametros: puntoVenta ? { punto_venta: puntoVenta } : {},
+      }),
+    staleTime: 5 * 60_000,
   });
 }
 

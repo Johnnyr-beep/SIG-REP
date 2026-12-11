@@ -24,6 +24,7 @@ from app.application.services.costos_carnes_service import UltimoCostoCarnesServ
 from app.application.services.inteligencia_gerencial_carnes_service import (
     InteligenciaGerencialCarnesService,
 )
+from app.application.services.precios_pdv_service import RespuestaPreciosPdv, armar_respuesta
 from app.application.services.reportes_service import FiltrosReporte, ReportesService
 from app.application.services.tpv_service import RespuestaTpv, resumir_tpv
 from app.core.config import obtener_settings
@@ -32,6 +33,7 @@ from app.core.deps import (
     PERMISO_CONSULTAR_COSTOS,
     PERMISO_CONSULTAR_CUMPLIMIENTO,
     PERMISO_CONSULTAR_INTELIGENCIA_GERENCIAL,
+    PERMISO_CONSULTAR_PRECIOS_PDV,
     PERMISO_CONSULTAR_TABLERO,
     PERMISO_CONSULTAR_TPV,
     PERMISO_CONSULTAR_VENTA_DIARIA,
@@ -58,6 +60,7 @@ from app.core.deps import (
 )
 from app.core.errors import ErrorAutorizacion, ErrorValidacion
 from app.domain.enums import AgrupacionClientes, Medida
+from app.infrastructure.fuentes.precios_pdv import FuentePreciosPdv
 from app.infrastructure.fuentes.tpv import consultar_registros_tpv
 from app.infrastructure.models.organizacion import PuntoVenta
 from app.infrastructure.models.usuario import Usuario
@@ -328,6 +331,48 @@ def costos_tpv(
         consultar_registros_tpv(obtener_settings(), unidad, inicio, corte) if nombres else []
     )
     return resumir_tpv(registros, nombres, inicio, corte)
+
+
+@router.get(
+    "/precios-pdv",
+    response_model=RespuestaPreciosPdv,
+    summary="Lista de precios por punto de venta",
+)
+def precios_pdv(
+    usuario: Annotated[Usuario, Depends(exigir_permiso_consulta(PERMISO_CONSULTAR_PRECIOS_PDV))],
+    sesion: SesionDep,
+    punto_venta: str | None = PuntoVentaQuery,
+) -> RespuestaPreciosPdv:
+    """Precio vigente de cada ítem en cada lista (caja o punto) de Carnes.
+
+    RBAC: JEFE_PDV solo ve las columnas de sus puntos; `punto_venta` estrecha
+    a las columnas pedidas y nunca amplía el alcance.
+    """
+    permisos_granulares = usuario.rol == "CONSULTA" and bool(usuario.permisos)
+    if permisos_granulares and punto_venta and not usuario.tiene_permiso(PERMISO_FILTRAR_PDV):
+        raise ErrorAutorizacion("No tiene permiso para filtrar por punto de venta.")
+    alcance_ids = alcance_puntos_venta(usuario)
+    consulta = select(PuntoVenta.codigo_co, PuntoVenta.nombre)
+    nombres = dict(sesion.execute(consulta).tuples().all())
+    alcance: set[str] | None = None
+    if alcance_ids is not None:
+        alcance = set(
+            sesion.execute(
+                select(PuntoVenta.codigo_co).where(PuntoVenta.id.in_(alcance_ids))
+            ).scalars()
+        )
+    fuente = FuentePreciosPdv()
+    try:
+        items, columnas = fuente.obtener()
+    finally:
+        fuente.cerrar()
+    return armar_respuesta(
+        items,
+        columnas,
+        nombres,
+        alcance=alcance,
+        puntos_pedidos=_puntos_venta(punto_venta),
+    )
 
 
 @router.get("/venta-diaria", response_model=RespuestaVentaDiaria, summary="Venta día por día")

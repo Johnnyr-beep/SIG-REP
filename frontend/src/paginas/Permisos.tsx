@@ -22,6 +22,7 @@ const PERMISOS = [
   ["PERMISO_COSTO_POR_CATEGORIA", "Consultar costo por categoría"],
   ["PERMISO_COSTO_POR_PRODUCTO", "Consultar costo por producto"],
   ["PERMISO_CONSULTAR_TPV", "Consultar acumulación y cierre de TPV"],
+  ["PERMISO_CONSULTAR_PRECIOS_PDV", "Consultar lista de precios por punto de venta"],
   ["PERMISO_CONSULTAR_VENTA_DIARIA", "Consultar venta diaria"],
   ["PERMISO_CONSULTAR_CLIENTES", "Consultar clientes y vendedores"],
   ["PERMISO_CONSULTAR_PRESUPUESTO", "Consultar presupuesto"],

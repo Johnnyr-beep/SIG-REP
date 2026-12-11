@@ -229,8 +229,28 @@ GET /reportes/costos?periodo=2026-11[&grupo=&punto_venta=&categoria=]
 GET  /reportes/costos/ultimo-costo/estado      -> {actualizado_en, registros, referencias, ...}
 POST /reportes/costos/ultimo-costo/actualizar?desde=&hasta=   (ANALISTA/GERENTE, ≤ 92 días)
 
+GET  /reportes/precios-pdv?punto_venta=        (PERMISO_CONSULTAR_PRECIOS_PDV)
+  -> { listas: [{columna, etiqueta, codigo_co, punto_venta}],
+       categorias, total_items_fuente,
+       items: [{companias, referencia, descripcion, unidad, categoria,
+                precio_base, precios: {columna: precio}}] }
+
 GET /reportes/{cualquiera}/exportar?...   -> .xlsx (mismos filtros)
 ```
+
+**Lista de precios por punto de venta (Carnes).** Lee en vivo
+`GET /ventas/precios-pdv` de la API de consulta (caché de 10 min): una fila
+por ítem y compañía (4, 6 y 7) con una columna por lista de precios
+(`TPV_MALAMBO`, `PDV_LA93`, `TPV_OLAYA`…). Cada compañía trae precio solo en
+sus propias listas, así que las filas de una misma referencia se **fusionan**
+en un ítem con todas sus columnas (`companias` dice cuáles la traen). Las
+columnas se rotulan con el punto de SIGREP que les corresponde
+(`LISTAS_PRECIOS` en `infrastructure/fuentes/precios_pdv.py`; `TPV_SOLEDAD`
+es La Granja 403; Cartagena tiene dos listas sobre el 415) y una columna nueva
+que SIESA agregue se muestra con su nombre crudo y sin punto. El alcance de un
+JEFE_PDV recorta las columnas a sus puntos y descarta los ítems que no tienen
+precio en ninguna de ellas; `punto_venta` estrecha igual. La pantalla busca,
+filtra y compara (mínimo/máximo por fila) en el cliente.
 
 **Último costo de ingreso (Carnes).** `ultimo_costo_kilo` es el costo unitario
 de la última entrada del producto **al punto de venta** según el kardex de
