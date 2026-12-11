@@ -3,9 +3,13 @@ from datetime import date
 import httpx
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import select
+from sqlalchemy.orm import Session
 
 from app.application.services.tpv_service import RegistroTpv, resumir_tpv
+from app.core.deps import PERMISO_CONSULTAR_COSTOS, PERMISO_CONSULTAR_TPV, PERMISO_COSTO_POR_PDV
 from app.infrastructure.fuentes.tpv import leer_paginas_tpv
+from app.infrastructure.models.usuario import Usuario, UsuarioPermiso
 
 
 def test_cuenta_acumulados_por_dias_ausentes_del_endpoint_de_no_acumulados() -> None:
@@ -104,3 +108,26 @@ def test_costos_tpv_respeta_alcance_por_http(
     sin_acceso = cliente_http.get(f"{ruta}&punto_venta=413", headers=jefe_pdv)
     assert sin_acceso.status_code == 200
     assert sin_acceso.json()["puntos"] == sin_acceso.json()["abiertas"] == []
+
+
+def test_costos_tpv_exige_su_propio_permiso_a_cuentas_de_consulta(
+    sesion: Session,
+    cliente_http: TestClient,
+    consulta: dict[str, str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Costo por punto de venta ya no abre los cierres de TPV: hace falta el permiso propio."""
+    monkeypatch.setattr("app.api.v1.reportes.consultar_registros_tpv", lambda *_: [])
+    usuario = sesion.scalars(select(Usuario).where(Usuario.usuario == "consulta")).one()
+    sesion.add_all(
+        UsuarioPermiso(usuario_id=usuario.id, codigo=codigo)
+        for codigo in (PERMISO_CONSULTAR_COSTOS, PERMISO_COSTO_POR_PDV)
+    )
+    sesion.commit()
+    ruta = f"/api/v1/reportes/costos/tpv?periodo={date.today():%Y-%m}"
+
+    assert cliente_http.get(ruta, headers=consulta).status_code == 403
+
+    sesion.add(UsuarioPermiso(usuario_id=usuario.id, codigo=PERMISO_CONSULTAR_TPV))
+    sesion.commit()
+    assert cliente_http.get(ruta, headers=consulta).status_code == 200

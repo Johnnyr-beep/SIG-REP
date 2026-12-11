@@ -24,7 +24,7 @@ export function Costos() {
     fijarParametros(siguientes);
   }
 
-  if (!MODO_EJEMPLOS && !tienePermiso("PERMISO_COSTO_POR_PDV")) return <CostosMargen />;
+  if (!MODO_EJEMPLOS && !tienePermiso("PERMISO_CONSULTAR_TPV")) return <CostosMargen />;
 
   return (
     <div className="pila">

@@ -33,6 +33,7 @@ from app.core.deps import (
     PERMISO_CONSULTAR_CUMPLIMIENTO,
     PERMISO_CONSULTAR_INTELIGENCIA_GERENCIAL,
     PERMISO_CONSULTAR_TABLERO,
+    PERMISO_CONSULTAR_TPV,
     PERMISO_CONSULTAR_VENTA_DIARIA,
     PERMISO_COSTO_POR_CATEGORIA,
     PERMISO_COSTO_POR_GRUPO,
@@ -293,7 +294,9 @@ def inteligencia_gerencial(
 @router.get("/costos/tpv", response_model=RespuestaTpv, summary="Acumulación y cierre de TPV")
 def costos_tpv(
     usuario: Annotated[Usuario, Depends(exigir_permiso_consulta(PERMISO_CONSULTAR_COSTOS))],
-    _permiso_pdv: Annotated[Usuario, Depends(exigir_permiso_consulta(PERMISO_COSTO_POR_PDV))],
+    # Permiso propio: ver el costo por punto de venta no implica ver los
+    # cierres de caja, y una cuenta de consulta puede recibir uno sin el otro.
+    _permiso_tpv: Annotated[Usuario, Depends(exigir_permiso_consulta(PERMISO_CONSULTAR_TPV))],
     sesion: SesionDep,
     unidad: UnidadDep,
     periodo: str = PeriodoQuery,
