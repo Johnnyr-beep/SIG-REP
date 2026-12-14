@@ -40,6 +40,7 @@ import {
   dinero,
   kilos,
   mesCorto,
+  numero,
   porcentaje,
   porMedida,
   sumar,
@@ -518,6 +519,11 @@ function ConsolidadoResumenAgro({
     0,
     Math.min(100, Number(enPesos?.cumplimiento ?? 0)),
   );
+  // Sin meta en kilos el backend no calcula promedio diario: se deriva aquí
+  // de los días trabajados del corte, que sí vienen siempre.
+  const diasTrabajados = Number(base?.dias_trabajados ?? 0);
+  const kilosPorDia =
+    base && diasTrabajados > 0 ? String(Number(base.kilos) / diasTrabajados) : null;
 
   return (
     <>
@@ -534,8 +540,29 @@ function ConsolidadoResumenAgro({
         <Indicador
           etiqueta="Venta acumulada"
           valor={dinero(base?.venta_valor ?? null)}
-          nota={base ? `${kilos(base.kilos)} vendidos` : undefined}
+          nota={base ? `${numero(String(base.lineas_facturadas))} líneas facturadas` : undefined}
           tono="exito"
+        />
+        <Indicador
+          etiqueta="Kilos vendidos"
+          valor={kilos(base?.kilos ?? null)}
+          nota={
+            enKilos?.presupuesto
+              ? `${porcentaje(enKilos.cumplimiento)} de la meta de ${kilos(enKilos.presupuesto)}`
+              : kilosPorDia
+                ? `${kilos(kilosPorDia)} por día hábil · sin meta en kilos`
+                : "Sin meta en kilos"
+          }
+          pista={<p className="formula">Σ kilos de la venta neta del corte (sin impuesto ni obsequios)</p>}
+          tono={
+            enKilos?.semaforo === "VERDE"
+              ? "exito"
+              : enKilos?.semaforo === "AMARILLO"
+                ? "aviso"
+                : enKilos?.semaforo === "ROJO"
+                  ? "peligro"
+                  : undefined
+          }
         />
         <Indicador
           etiqueta="Proyección al cierre"
@@ -563,7 +590,7 @@ function ConsolidadoResumenAgro({
           tono="exito"
         />
         <Indicador
-          etiqueta="Margen"
+          etiqueta="Utilidad bruta"
           valor={porcentaje(enPesos?.margen_porcentaje ?? null)}
           nota={porMedida(enPesos?.margen_valor ?? null, "valor")}
           pista={<p className="formula">{FORMULAS.margen_porcentaje}</p>}
