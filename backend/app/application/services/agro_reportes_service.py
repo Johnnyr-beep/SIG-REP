@@ -78,6 +78,7 @@ from app.domain.indicadores import (
     redondear_porcentaje,
 )
 from app.domain.semaforo import UmbralesSemaforo
+from app.infrastructure.fuentes.agro_documentos import ConteoDocumentos
 from app.infrastructure.fuentes.agro_vendedores_clases import obtener_vendedores_clases
 from app.infrastructure.fuentes.agropecuaria import ConfiguracionAgro, ErrorFuenteAgro
 from app.infrastructure.models.agro_dimensiones import AgroDimension
@@ -95,7 +96,9 @@ from app.infrastructure.models.agro_vocabulario import (
 from app.infrastructure.models.periodo import Periodo
 from app.schemas.agro import (
     CategoriaVentaComercialAgro,
+    CentroSeguimientoAgro,
     ConciliacionAgro,
+    DesgloseDiaAgro,
     FilaCostoAgro,
     FilaCruceAgro,
     FilaCuboAgro,
@@ -117,6 +120,7 @@ from app.schemas.agro import (
     RespuestaDetalleVentaComercialAgro,
     RespuestaJerarquiaCruceAgro,
     RespuestaResumenAgro,
+    RespuestaSeguimientoDiarioAgro,
     RespuestaSerieMensualAgro,
     RespuestaVentaDiariaAgro,
     RespuestaVentasComercialesAgro,
@@ -1701,6 +1705,147 @@ class AgroReportesService:
                     else None
                 ),
             ),
+            parametros_calculo=self._parametros(ctx, None, DimensionPresupuesto.CENTRO_OPERACION),
+        )
+
+    def rango_venta_diaria(self, filtros: FiltrosAgro) -> tuple[date, date]:
+        """El rango que usará la venta diaria con estos filtros, ya validado."""
+        return self._rango(self._contexto(filtros), filtros)
+
+    def seguimiento_diario(
+        self, filtros: FiltrosAgro, conteo_documentos: ConteoDocumentos | None = None
+    ) -> RespuestaSeguimientoDiarioAgro:
+        """Canales, cortes, servicios y documentos por día y centro.
+
+        Es la lectura de seguimiento que gerencia hace sobre la venta diaria:
+        cuánto se facturó hoy de canales, de cortes y de servicios en Planta,
+        cuánto facturó Montería en total y cuántas facturas se hicieron. La
+        clasificación sale de las dimensiones de SIESA (tipo comercial para
+        canales y cortes; tipo de ítem SERVICIOS para servicios) y `otros`
+        recoge el resto para que los cuatro siempre sumen el total del día.
+
+        `conteo_documentos` llega de la fuente de facturas; `None` significa que
+        no se pudo contar y los documentos se publican `null`, sin tumbar el
+        resto del reporte.
+        """
+        ctx = self._contexto(filtros)
+        desde, hasta = self._rango(ctx, filtros)
+        fechas = _rango_fechas(desde, hasta)
+        decimales = ctx.medida.decimales
+
+        def clase_de(tipo_item_id: int, tipo_comercial_id: int) -> str:
+            item = ctx.catalogo.get(tipo_item_id)
+            if item is not None and "SERVICIO" in sin_acentos(item.nombre).upper():
+                return "servicios"
+            comercial = ctx.catalogo.get(tipo_comercial_id)
+            nombre = sin_acentos(comercial.nombre).upper() if comercial is not None else ""
+            if "CANAL" in nombre:
+                return "canales"
+            if "CORT" in nombre:
+                return "cortes"
+            return "otros"
+
+        consulta = (
+            select(
+                AgroVentaLinea.centro_id,
+                AgroVentaLinea.fecha,
+                AgroVentaLinea.tipo_item_id,
+                AgroVentaLinea.tipo_comercial_id,
+                func.sum(_columna(ctx.medida)),
+            )
+            .where(*self._filtros_base(ctx, desde=desde, hasta=hasta, por_periodo=False))
+            .group_by(
+                AgroVentaLinea.centro_id,
+                AgroVentaLinea.fecha,
+                AgroVentaLinea.tipo_item_id,
+                AgroVentaLinea.tipo_comercial_id,
+            )
+        )
+        # centro → fecha → clase → suma
+        acumulado: dict[int, dict[date, dict[str, Decimal]]] = defaultdict(
+            lambda: defaultdict(lambda: defaultdict(lambda: CERO))
+        )
+        for centro_id, dia, tipo_item_id, tipo_comercial_id, suma in self._sesion.execute(consulta):
+            acumulado[centro_id][dia][clase_de(int(tipo_item_id), int(tipo_comercial_id))] += (
+                Decimal(suma or 0)
+            )
+
+        def desglose(
+            fecha: date, clases: dict[str, Decimal], documentos: int | None
+        ) -> DesgloseDiaAgro:
+            total = sum(clases.values(), start=CERO)
+            return DesgloseDiaAgro(
+                fecha=fecha,
+                total=redondear_no_nulo(total, decimales),
+                canales=redondear_no_nulo(clases.get("canales", CERO), decimales),
+                cortes=redondear_no_nulo(clases.get("cortes", CERO), decimales),
+                servicios=redondear_no_nulo(clases.get("servicios", CERO), decimales),
+                otros=redondear_no_nulo(clases.get("otros", CERO), decimales),
+                documentos=documentos,
+            )
+
+        centros: list[CentroSeguimientoAgro] = []
+        suma_general: dict[date, dict[str, Decimal]] = defaultdict(
+            lambda: defaultdict(lambda: CERO)
+        )
+        documentos_general: dict[date, int | None] = {}
+        for centro in self._centros_visibles(ctx):
+            dias: list[DesgloseDiaAgro] = []
+            rango_clases: dict[str, Decimal] = defaultdict(lambda: CERO)
+            rango_documentos: int | None = 0 if conteo_documentos is not None else None
+            for fecha in fechas:
+                clases = acumulado.get(centro.id, {}).get(fecha, {})
+                documentos = (
+                    conteo_documentos.get((centro.clave, fecha), 0)
+                    if conteo_documentos is not None
+                    else None
+                )
+                dias.append(desglose(fecha, clases, documentos))
+                for clase, valor in clases.items():
+                    rango_clases[clase] += valor
+                    suma_general[fecha][clase] += valor
+                if documentos is not None:
+                    rango_documentos = (rango_documentos or 0) + documentos
+                    documentos_general[fecha] = (documentos_general.get(fecha) or 0) + documentos
+            centros.append(
+                CentroSeguimientoAgro(
+                    centro=centro.clave,
+                    nombre=centro.nombre,
+                    dias=dias,
+                    acumulado=desglose(hasta, rango_clases, rango_documentos),
+                )
+            )
+
+        total_clases: dict[str, Decimal] = defaultdict(lambda: CERO)
+        for clases in suma_general.values():
+            for clase, valor in clases.items():
+                total_clases[clase] += valor
+        total_documentos = (
+            sum(v for v in documentos_general.values() if v is not None)
+            if conteo_documentos is not None
+            else None
+        )
+        total = CentroSeguimientoAgro(
+            centro="",
+            nombre="TOTAL",
+            dias=[
+                desglose(
+                    fecha,
+                    suma_general.get(fecha, {}),
+                    documentos_general.get(fecha, 0) if conteo_documentos is not None else None,
+                )
+                for fecha in fechas
+            ],
+            acumulado=desglose(hasta, total_clases, total_documentos),
+        )
+        return RespuestaSeguimientoDiarioAgro(
+            periodo=ctx.periodo.codigo,
+            desde=desde,
+            hasta=hasta,
+            medida=ctx.medida,
+            fechas=fechas,
+            centros=centros,
+            total=total,
             parametros_calculo=self._parametros(ctx, None, DimensionPresupuesto.CENTRO_OPERACION),
         )
 

@@ -740,6 +740,49 @@ class RespuestaVentaDiariaAgro(EsquemaBase):
     parametros_calculo: ParametrosCalculoAgro
 
 
+class DesgloseDiaAgro(EsquemaBase):
+    """Lo facturado un día, repartido como lo sigue gerencia.
+
+    `canales` es el tipo comercial CANAL, `cortes` es CORTE, `servicios` es
+    todo lo que SIESA clasifica como tipo de ítem SERVICIOS (sacrificio,
+    desposte, logística…) y `otros` el resto (subproductos, embutidos,
+    víveres). Suman `total`. `documentos` son facturas distintas emitidas ese
+    día; `null` cuando la fuente de facturas no respondió.
+    """
+
+    fecha: date
+    total: DecimalStr
+    canales: DecimalStr
+    cortes: DecimalStr
+    servicios: DecimalStr
+    otros: DecimalStr
+    documentos: int | None
+
+
+class CentroSeguimientoAgro(EsquemaBase):
+    centro: str
+    nombre: str
+    dias: list[DesgloseDiaAgro]
+    #: El rango entero, en los mismos campos.
+    acumulado: DesgloseDiaAgro
+
+
+class RespuestaSeguimientoDiarioAgro(EsquemaBase):
+    """`GET /agro/venta-diaria/seguimiento` — canales, cortes, servicios y documentos por día."""
+
+    periodo: str
+    desde: date
+    hasta: date
+    medida: Medida
+    fechas: list[date]
+    centros: list[CentroSeguimientoAgro]
+    #: Todos los centros visibles sumados, día a día y en el rango.
+    total: CentroSeguimientoAgro
+    #: `None` si las facturas se contaron bien; si no, por qué no hay documentos.
+    documentos_error: str | None = None
+    parametros_calculo: ParametrosCalculoAgro
+
+
 # ── Ingesta ───────────────────────────────────────────────────────────────────
 
 

@@ -614,6 +614,12 @@ GET    /agro/venta-diaria?periodo=&desde=&hasta=&centro=&medida=
            totales: {valores:[], total, presupuesto_diario},
            parametros_calculo}
 
+GET    /agro/venta-diaria/seguimiento?<mismos filtros que venta-diaria>
+       -> {periodo, desde, hasta, medida, fechas,
+           centros: [{centro, nombre, dias: [<dia>], acumulado: <dia>}],
+           total: {…igual, todos los centros}, documentos_error, parametros_calculo}
+          dia = {fecha, total, canales, cortes, servicios, otros, documentos}
+
 GET    /agro/exportar/{resumen|cruce|venta-diaria}?por=<eje>&<mismos filtros>
        -> libro .xlsx  (RBAC: cualquier rol autenticado)
 ```
@@ -632,6 +638,17 @@ que cada cliente es exactamente la suma de sus productos y cada vendedor la de
 sus clientes. Cada nodo trae solo venta (en la medida pedida), kilos,
 `margen_porcentaje` (regla de costo completo, como siempre) y `participacion`
 sobre la venta del corte entero. Los niveles van ordenados por venta.
+
+**`/agro/venta-diaria/seguimiento`** es la lectura de seguimiento del día:
+reparte lo facturado de cada centro en `canales` (tipo comercial CANAL),
+`cortes` (CORTE), `servicios` (todo lo que SIESA clasifica como tipo de ítem
+SERVICIOS: sacrificio, desposte, logística…) y `otros` (subproductos,
+embutidos, víveres), que siempre suman `total`; y cuenta `documentos`:
+facturas distintas por centro y día leídas en vivo de
+`/ventas/facturas-items-cia3` (el centro va como prefijo de `Nro_documento`;
+los traslados `TRB` no se cuentan; caché de 10 min por rango). Si esa fuente
+falla, el reporte sale igual con `documentos: null` y el motivo en
+`documentos_error`.
 
 El bloque `<indicadores>` es el mismo en los siete ejes, en los dos cruces y en
 el consolidado:

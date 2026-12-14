@@ -680,6 +680,38 @@ export interface RespuestaJerarquiaCruceAgro {
   parametros_calculo: ParametrosCalculoAgro;
 }
 
+/** Un día (o el rango) repartido como lo sigue gerencia; las cuatro clases suman `total`. */
+export interface DesgloseDiaAgro {
+  fecha: string;
+  total: string;
+  canales: string;
+  cortes: string;
+  servicios: string;
+  otros: string;
+  /** Facturas distintas del día; `null` si la fuente de facturas no respondió. */
+  documentos: number | null;
+}
+
+export interface CentroSeguimientoAgro {
+  centro: string;
+  nombre: string;
+  dias: DesgloseDiaAgro[];
+  acumulado: DesgloseDiaAgro;
+}
+
+/** `GET /agro/venta-diaria/seguimiento`. */
+export interface RespuestaSeguimientoDiarioAgro {
+  periodo: string;
+  desde: string;
+  hasta: string;
+  medida: Medida;
+  fechas: string[];
+  centros: CentroSeguimientoAgro[];
+  total: CentroSeguimientoAgro;
+  documentos_error: string | null;
+  parametros_calculo: ParametrosCalculoAgro;
+}
+
 export interface FilaVentaDiariaAgro {
   /** Código de centro de operación: `301`, `302`. */
   centro: string;

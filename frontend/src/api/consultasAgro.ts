@@ -43,6 +43,7 @@ import type {
   ResumenPresupuestoMensual,
   RespuestaCruceAgro,
   RespuestaJerarquiaCruceAgro,
+  RespuestaSeguimientoDiarioAgro,
   RespuestaComparativoDiarioCruce,
   RespuestaCuboAgro,
   RespuestaDetalleVentaComercialAgro,
@@ -131,6 +132,8 @@ export const clavesAgro = {
     ["agro", "reporte", "cubo", dimensiones, filtros] as const,
   ventaDiaria: (filtros: FiltrosAgro) =>
     ["agro", "reporte", "venta-diaria", filtros] as const,
+  seguimientoDiario: (filtros: FiltrosAgro) =>
+    ["agro", "reporte", "venta-diaria-seguimiento", filtros] as const,
   ventasComerciales: (filtros: FiltrosAgro) =>
     ["agro", "reporte", "ventas-comerciales", filtros] as const,
   detalleVentasComerciales: (filtros: FiltrosAgro, categoria: CategoriaVentaComercialAgro) =>
@@ -402,6 +405,22 @@ export function useVentaDiariaAgro(
     queryKey: clavesAgro.ventaDiaria(filtros),
     queryFn: () =>
       peticion<RespuestaVentaDiariaAgro>("/agro/venta-diaria", {
+        parametros: comoParametrosDiarios(filtros),
+      }),
+    enabled: habilitado,
+    staleTime: 60_000,
+  });
+}
+
+/** Canales, cortes, servicios y documentos por día, con el rango de la venta diaria. */
+export function useSeguimientoDiarioAgro(
+  filtros: FiltrosAgro,
+  habilitado = true,
+): UseQueryResult<RespuestaSeguimientoDiarioAgro> {
+  return useQuery({
+    queryKey: clavesAgro.seguimientoDiario(filtros),
+    queryFn: () =>
+      peticion<RespuestaSeguimientoDiarioAgro>("/agro/venta-diaria/seguimiento", {
         parametros: comoParametrosDiarios(filtros),
       }),
     enabled: habilitado,

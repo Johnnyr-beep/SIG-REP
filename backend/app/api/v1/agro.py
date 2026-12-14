@@ -79,6 +79,10 @@ from app.core.deps import (
 from app.core.errors import ErrorValidacion
 from app.core.logging import obtener_logger
 from app.domain.enums import EstadoCorrida, Medida
+from app.infrastructure.fuentes.agro_documentos import (
+    ErrorFuenteDocumentosAgro,
+    FuenteDocumentosAgro,
+)
 from app.infrastructure.models.agro_vocabulario import (
     DimensionPresupuesto,
     EjeCruce,
@@ -115,6 +119,7 @@ from app.schemas.agro import (
     RespuestaDetalleVentaComercialAgro,
     RespuestaJerarquiaCruceAgro,
     RespuestaResumenAgro,
+    RespuestaSeguimientoDiarioAgro,
     RespuestaSerieMensualAgro,
     RespuestaVentaDiariaAgro,
     RespuestaVentasComercialesAgro,
@@ -570,6 +575,53 @@ def venta_diaria(
     return AgroReportesService(sesion).venta_diaria(
         _filtros(periodo, hasta, desde, centro, medida, tipo_item, especie, tipo_comercial)
     )
+
+
+@router.get(
+    "/venta-diaria/seguimiento",
+    response_model=RespuestaSeguimientoDiarioAgro,
+    summary="Seguimiento diario: canales, cortes, servicios y documentos",
+)
+def seguimiento_venta_diaria(
+    usuario: Annotated[
+        Usuario, Depends(exigir_permiso_consulta_agro(PERMISO_AGRO_CONSULTAR_VENTA_DIARIA))
+    ],
+    sesion: SesionDep,
+    peticion: Request,
+    periodo: str = PeriodoQuery,
+    hasta: date | None = None,
+    desde: date | None = None,
+    centro: str | None = None,
+    medida: Medida = Medida.VALOR,
+    tipo_item: str | None = TipoItemQuery,
+    especie: str | None = EspecieQuery,
+    tipo_comercial: str | None = TipoComercialQuery,
+) -> RespuestaSeguimientoDiarioAgro:
+    """Mismo rango y filtros que `/venta-diaria`, abierto por clase de venta.
+
+    Los documentos se cuentan en vivo desde SIESA; si esa consulta falla, el
+    reporte sale igual con `documentos` en `null` y el motivo en
+    `documentos_error`: la venta del día no depende de que las facturas
+    respondan.
+    """
+    validar_filtros_agro(usuario, peticion)
+    filtros = _filtros(periodo, hasta, desde, centro, medida, tipo_item, especie, tipo_comercial)
+    servicio = AgroReportesService(sesion)
+    rango_desde, rango_hasta = servicio.rango_venta_diaria(filtros)
+    conteo = None
+    error_documentos: str | None = None
+    try:
+        fuente = FuenteDocumentosAgro()
+        try:
+            conteo = fuente.conteo(rango_desde, rango_hasta)
+        finally:
+            fuente.cerrar()
+    except (ErrorFuenteDocumentosAgro, ErrorValidacion) as exc:
+        error_documentos = str(exc)
+        logger.warning("agro_documentos_no_disponibles", error=error_documentos)
+    respuesta = servicio.seguimiento_diario(filtros, conteo)
+    respuesta.documentos_error = error_documentos
+    return respuesta
 
 
 @router.get(

@@ -17,9 +17,13 @@
  *   que una meta de cero.
  */
 
-import { useMemo } from "react";
+import { Suspense, lazy, useMemo } from "react";
 
-import { useExportarAgro, useVentaDiariaAgro } from "@/api/consultasAgro";
+import {
+  useExportarAgro,
+  useSeguimientoDiarioAgro,
+  useVentaDiariaAgro,
+} from "@/api/consultasAgro";
 import { AvisoError, Cargando, Tarjeta, Vacio } from "@/componentes/comunes";
 import { useAuth } from "@/auth/ContextoAuth";
 import {
@@ -39,6 +43,12 @@ import {
   porMedida,
 } from "@/utilidades/formato";
 
+// Las gráficas usan ECharts, que vive en su propio trozo: se carga solo al
+// entrar aquí y no engorda el paquete principal.
+const SeguimientoVentaDiariaAgro = lazy(() =>
+  import("./SeguimientoVentaDiariaAgro").then((m) => ({ default: m.SeguimientoVentaDiariaAgro })),
+);
+
 export function VentaDiariaAgro() {
   const { tienePermiso, usuario } = useAuth();
   const granular = usuario?.rol === "CONSULTA" && usuario.permisos.some((codigo) => codigo.startsWith("PERMISO_AGRO_"));
@@ -47,6 +57,7 @@ export function VentaDiariaAgro() {
 
   const filtrosAgro = useMemo(() => filtrosAgroDe(filtros), [filtros]);
   const { data, isLoading, error } = useVentaDiariaAgro(filtrosAgro);
+  const seguimiento = useSeguimientoDiarioAgro(filtrosAgro);
   const exportar = useExportarAgro();
 
   const medida = data?.medida ?? filtros.medida;
@@ -204,6 +215,25 @@ export function VentaDiariaAgro() {
               </div>
             )}
           </Tarjeta>
+
+          <section className="inteligencia__encabezado">
+            <div>
+              <p className="inteligencia__eyebrow">Seguimiento de la venta</p>
+              <h2>Canales, cortes, servicios y documentos por día</h2>
+              <p className="suave">
+                Canales y cortes según el tipo comercial de SIESA; servicios es todo lo facturado como
+                tipo de ítem SERVICIOS (sacrificio, desposte, logística); otros recoge subproductos,
+                embutidos y víveres. Los documentos son facturas distintas, sin traslados.
+              </p>
+            </div>
+          </section>
+          <AvisoError error={seguimiento.error} />
+          {seguimiento.isLoading ? <Cargando texto="Clasificando la venta del día y contando facturas…" /> : null}
+          {seguimiento.data ? (
+            <Suspense fallback={<Cargando texto="Cargando gráficas…" />}>
+              <SeguimientoVentaDiariaAgro datos={seguimiento.data} />
+            </Suspense>
+          ) : null}
         </>
       ) : null}
     </div>
