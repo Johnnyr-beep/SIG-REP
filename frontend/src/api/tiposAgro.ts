@@ -658,6 +658,28 @@ export interface RespuestaComparativoDiarioCruce {
   dias: PuntoComparativoDiarioCruce[];
 }
 
+/** Un vendedor, un cliente o un producto del árbol `GET /agro/cruce/jerarquia`. */
+export interface NodoJerarquiaAgro {
+  clave: string;
+  nombre: string;
+  /** En la medida del reporte (pesos o kilos). */
+  venta: string;
+  kilos: string;
+  margen_porcentaje: string | null;
+  /** Sobre la venta del corte completo, en todos los niveles. */
+  participacion: string | null;
+  hijos: NodoJerarquiaAgro[];
+}
+
+export interface RespuestaJerarquiaCruceAgro {
+  periodo: string;
+  fecha_corte: string;
+  medida: Medida;
+  total: NodoJerarquiaAgro;
+  vendedores: NodoJerarquiaAgro[];
+  parametros_calculo: ParametrosCalculoAgro;
+}
+
 export interface FilaVentaDiariaAgro {
   /** Código de centro de operación: `301`, `302`. */
   centro: string;

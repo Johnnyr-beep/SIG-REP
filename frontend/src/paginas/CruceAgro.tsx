@@ -13,15 +13,17 @@
  * un aviso que se lea, esa diferencia parece un error de cuadre y no lo es.
  */
 
-import { Fragment, useMemo, useState } from "react";
+import { Fragment, useDeferredValue, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 
 import {
   useComparativoDiarioCruce,
   useCruceAgro,
   useExportarAgro,
+  useJerarquiaCruceAgro,
 } from "@/api/consultasAgro";
 import type { FiltrosAgro } from "@/api/consultasAgro";
+import type { NodoJerarquiaAgro, RespuestaJerarquiaCruceAgro } from "@/api/tiposAgro";
 import { AvisoError, Cargando, Tarjeta, Vacio } from "@/componentes/comunes";
 import { useAuth } from "@/auth/ContextoAuth";
 import {
@@ -76,41 +78,22 @@ export function CruceAgro() {
   const opcion = EJES_CRUCE.find((o) => o.valor === eje) ?? EJES_CRUCE[0]!;
 
   const filtrosAgro = useMemo(() => filtrosAgroDe(filtros), [filtros]);
-  const { data, isLoading, error } = useCruceAgro(filtrosAgro, eje);
+  const arbol = eje === "vendedor-cliente-producto";
+  const { data, isLoading, error } = useCruceAgro(filtrosAgro, eje, !arbol);
+  const jerarquia = useJerarquiaCruceAgro(filtrosAgro, arbol);
   const exportar = useExportarAgro();
 
   const medida = data?.medida ?? filtros.medida;
   const filas = data?.filas ?? [];
   const conMeta = false; // Ningún cruce se presupuesta: la meta no se reparte por pares.
-  const agruparPorVendedor = eje === "vendedor-cliente-producto";
-  const gruposVendedor = useMemo(() => {
-    const grupos = new Map<
-      string,
-      { clave: string; nombre: string; filas: typeof filas; clientes: Set<string> }
-    >();
-    for (const fila of filas) {
-      const clave = fila.claves[0] ?? "";
-      let grupo = grupos.get(clave);
-      if (!grupo) {
-        grupo = {
-          clave,
-          nombre: fila.nombres[0] ?? "Vendedor",
-          filas: [],
-          clientes: new Set<string>(),
-        };
-        grupos.set(clave, grupo);
-      }
-      grupo.filas.push(fila);
-      grupo.clientes.add(fila.claves[1] ?? "");
-    }
-    return Array.from(grupos.values());
-  }, [filas]);
 
   function cambiarEje(valor: string) {
     const siguientes = new URLSearchParams(parametros);
     siguientes.set("por", valor);
     setParametros(siguientes, { replace: true });
   }
+
+  const puedeDescargar = !granular || tienePermiso("PERMISO_AGRO_DESCARGAR_CRUCE");
 
   return (
     <div className="pila">
@@ -133,7 +116,17 @@ export function CruceAgro() {
                 ))}
               </select>
             </label> : null}
-            {!granular || tienePermiso("PERMISO_AGRO_DESCARGAR_CRUCE") ? <button
+            {puedeDescargar && arbol ? (
+              <button
+                type="button"
+                className="boton boton--pequeno boton--exportar"
+                onClick={() => jerarquia.data && exportarArbolCsv(jerarquia.data)}
+                disabled={!jerarquia.data}
+              >
+                Exportar CSV
+              </button>
+            ) : null}
+            {puedeDescargar && !arbol ? <button
               type="button"
               className="boton boton--pequeno boton--exportar"
               onClick={() =>
@@ -152,11 +145,19 @@ export function CruceAgro() {
       />
 
       <AvisoError error={error} />
+      <AvisoError error={jerarquia.error} />
       <AvisoError error={exportar.error} />
 
-      {isLoading ? <Cargando texto="Cruzando la venta…" /> : null}
+      {isLoading || jerarquia.isLoading ? <Cargando texto="Cruzando la venta…" /> : null}
 
-      {data ? (
+      {arbol && jerarquia.data ? (
+        <>
+          <AvisoCuadre cuadre={jerarquia.data.parametros_calculo.cuadre} />
+          <ArbolCruce datos={jerarquia.data} />
+        </>
+      ) : null}
+
+      {!arbol && data ? (
         <>
           <AvisoCuadre cuadre={data.parametros_calculo.cuadre} />
 
@@ -242,57 +243,7 @@ export function CruceAgro() {
                       />
                     </tr>
 
-                    {agruparPorVendedor
-                      ? gruposVendedor.map((grupo) => {
-                          const claveGrupo = `vendedor:${grupo.clave}`;
-                          const expandida = filaExpandida === claveGrupo;
-                          return (
-                            <Fragment key={claveGrupo}>
-                              <tr className="fila-total">
-                                <th scope="row" className="columna-ancla">
-                                  <button
-                                    type="button"
-                                    aria-expanded={expandida}
-                                    aria-label={`${expandida ? "Contraer" : "Desplegar"} clientes de ${grupo.nombre}`}
-                                    className="cruce-agro__detalle-toggle"
-                                    onClick={() => setFilaExpandida(expandida ? null : claveGrupo)}
-                                  >
-                                    <span aria-hidden="true">{expandida ? "▾" : "▸"}</span>
-                                    {grupo.nombre}
-                                  </button>
-                                </th>
-                                <td
-                                  className="tenue"
-                                  colSpan={data.ejes.length + (conMeta ? 16 : 7) - 1}
-                                >
-                                  {numero(String(grupo.clientes.size))} clientes · {numero(String(grupo.filas.length))} combinaciones visibles
-                                </td>
-                              </tr>
-                              {expandida
-                                ? grupo.filas.map((fila) => (
-                                    <tr key={`${claveGrupo}:${fila.claves.slice(1).join("·")}`}>
-                                      <th scope="row" className="columna-ancla" />
-                                      {fila.nombres.slice(1).map((nombre, indice) => (
-                                        <td
-                                          key={`${fila.claves.slice(1).join("·")}-${indice}`}
-                                          className="columna-texto"
-                                        >
-                                          {nombre}
-                                        </td>
-                                      ))}
-                                      <CeldasIndicadoresAgro
-                                        fila={fila}
-                                        medida={medida}
-                                        conMeta={conMeta}
-                                        sujeto="esta combinación"
-                                      />
-                                    </tr>
-                                  ))
-                                : null}
-                            </Fragment>
-                          );
-                        })
-                      : filas.map((fila) => {
+                    {filas.map((fila) => {
                           const claveFila = `${eje}:${fila.claves.join("·")}`;
                           const expandida = filaExpandida === claveFila;
                           const vendedor = fila.claves[0] ?? "";
@@ -359,6 +310,199 @@ export function CruceAgro() {
   );
 }
 
+// ── Árbol vendedor → cliente → producto ──────────────────────────────────────
+
+type Nivel = 0 | 1 | 2;
+
+interface FilaArbol {
+  id: string;
+  nivel: Nivel;
+  nodo: NodoJerarquiaAgro;
+  abierta: boolean;
+  conHijos: boolean;
+}
+
+const normalizar = (texto: string) =>
+  texto.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase("es");
+
+/** ¿El nodo o alguno de sus descendientes casa con la búsqueda? */
+function casa(nodo: NodoJerarquiaAgro, patron: string): boolean {
+  if (!patron) return true;
+  if (normalizar(nodo.nombre).includes(patron) || normalizar(nodo.clave).includes(patron)) return true;
+  return nodo.hijos.some((hijo) => casa(hijo, patron));
+}
+
+function exportarArbolCsv(datos: RespuestaJerarquiaCruceAgro): void {
+  const lineas = ["Nivel;Vendedor;Cliente;Producto;Venta;Kilos;% utilidad;Participación"];
+  const celda = (texto: string) => texto.replace(/;/g, ",");
+  const cifra = (valor: string | null) => (valor ?? "").replace(".", ",");
+  for (const v of datos.vendedores) {
+    lineas.push(["Vendedor", celda(v.nombre), "", "", cifra(v.venta), cifra(v.kilos), cifra(v.margen_porcentaje), cifra(v.participacion)].join(";"));
+    for (const c of v.hijos) {
+      lineas.push(["Cliente", celda(v.nombre), celda(c.nombre), "", cifra(c.venta), cifra(c.kilos), cifra(c.margen_porcentaje), cifra(c.participacion)].join(";"));
+      for (const p of c.hijos) {
+        lineas.push(["Producto", celda(v.nombre), celda(c.nombre), celda(p.nombre), cifra(p.venta), cifra(p.kilos), cifra(p.margen_porcentaje), cifra(p.participacion)].join(";"));
+      }
+    }
+  }
+  const csv = lineas.join("\n");
+  const enlace = document.createElement("a");
+  enlace.href = URL.createObjectURL(new Blob([`\ufeff${csv}`], { type: "text/csv;charset=utf-8" }));
+  enlace.download = `vendedor_cliente_producto_${datos.periodo}.csv`;
+  enlace.click();
+  URL.revokeObjectURL(enlace.href);
+}
+
+function ArbolCruce({ datos }: { datos: RespuestaJerarquiaCruceAgro }) {
+  const [abiertos, setAbiertos] = useState<Set<string>>(() => new Set());
+  const [busqueda, setBusqueda] = useState("");
+  const patron = normalizar(useDeferredValue(busqueda).trim());
+  const formatearMedida = datos.medida === "kilos" ? kilos : dinero;
+  const enKilos = datos.medida === "kilos";
+
+  const idsVendedores = useMemo(() => datos.vendedores.map((v) => `v:${v.clave}`), [datos]);
+  const idsClientes = useMemo(
+    () => datos.vendedores.flatMap((v) => v.hijos.map((c) => `c:${v.clave}:${c.clave}`)),
+    [datos],
+  );
+
+  const filas = useMemo<FilaArbol[]>(() => {
+    const salida: FilaArbol[] = [];
+    const coincide = (n: NodoJerarquiaAgro) =>
+      !!patron && (normalizar(n.nombre).includes(patron) || normalizar(n.clave).includes(patron));
+    // Con búsqueda se abre lo necesario para llegar a la coincidencia; sin
+    // ella, manda lo que el usuario abrió a mano.
+    const abierto = (id: string, n: NodoJerarquiaAgro, ancestroCoincide: boolean) =>
+      abiertos.has(id) || (!!patron && !coincide(n) && !ancestroCoincide && casa(n, patron));
+    for (const v of datos.vendedores) {
+      if (!casa(v, patron)) continue;
+      const idV = `v:${v.clave}`;
+      const abiertoV = abierto(idV, v, false);
+      salida.push({ id: idV, nivel: 0, nodo: v, abierta: abiertoV, conHijos: v.hijos.length > 0 });
+      if (!abiertoV) continue;
+      const vCoincide = coincide(v);
+      for (const c of v.hijos) {
+        if (!vCoincide && !casa(c, patron)) continue;
+        const idC = `c:${v.clave}:${c.clave}`;
+        const abiertoC = abierto(idC, c, vCoincide);
+        salida.push({ id: idC, nivel: 1, nodo: c, abierta: abiertoC, conHijos: c.hijos.length > 0 });
+        if (!abiertoC) continue;
+        const cCoincide = vCoincide || coincide(c);
+        for (const p of c.hijos) {
+          if (!cCoincide && !casa(p, patron)) continue;
+          salida.push({ id: `p:${v.clave}:${c.clave}:${p.clave}`, nivel: 2, nodo: p, abierta: false, conHijos: false });
+        }
+      }
+    }
+    return salida;
+  }, [datos, abiertos, patron]);
+
+  const alternar = (id: string) =>
+    setAbiertos((actual) => {
+      const siguiente = new Set(actual);
+      if (siguiente.has(id)) siguiente.delete(id);
+      else siguiente.add(id);
+      return siguiente;
+    });
+
+  const totalClientes = idsClientes.length;
+  const totalProductos = datos.vendedores.reduce(
+    (suma, v) => suma + v.hijos.reduce((s, c) => s + c.hijos.length, 0),
+    0,
+  );
+
+  return (
+    <Tarjeta
+      titulo="Vendedor → cliente → producto"
+      descripcion={`${numero(datos.vendedores.length)} vendedores · ${numero(totalClientes)} clientes · ${numero(totalProductos)} productos del corte completo al ${datos.fecha_corte}. Cada fila suma exactamente sus hijos; la participación de todos los niveles es sobre la venta total.`}
+      sinRelleno
+      acciones={
+        <div className="cruce-agro__arbol-acciones">
+          <input
+            className="campo__control"
+            type="search"
+            placeholder="Buscar vendedor, cliente o producto…"
+            value={busqueda}
+            onChange={(evento) => setBusqueda(evento.target.value)}
+            aria-label="Buscar en el árbol"
+          />
+          <button type="button" className="boton boton--sutil boton--pequeno" onClick={() => setAbiertos(new Set(idsVendedores))}>
+            Abrir vendedores
+          </button>
+          <button type="button" className="boton boton--sutil boton--pequeno" onClick={() => setAbiertos(new Set([...idsVendedores, ...idsClientes]))}>
+            Abrir todo
+          </button>
+          <button type="button" className="boton boton--sutil boton--pequeno" onClick={() => setAbiertos(new Set())}>
+            Contraer
+          </button>
+        </div>
+      }
+      pie={<PieCalculoAgro parametros={datos.parametros_calculo} medida={datos.medida} />}
+    >
+      {datos.vendedores.length === 0 ? (
+        <Vacio titulo="Sin venta en el corte" detalle="Ninguna línea coincide con los filtros seleccionados." />
+      ) : (
+        <div className="tabla-envoltorio tabla-envoltorio--alta">
+          <table className="tabla tabla--anclada cruce-agro__arbol">
+            <thead>
+              <tr>
+                <th scope="col" className="columna-ancla">Vendedor / cliente / producto</th>
+                <th scope="col" className="numero">{enKilos ? "Venta (kg)" : "Venta ($)"}</th>
+                <th scope="col" className="numero">Kilos</th>
+                <th scope="col" className="numero" title="(Venta − Costo) ÷ Venta, en pesos">% utilidad</th>
+                <th scope="col" className="numero" title="Sobre la venta total del corte">Participación</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr className="fila-total">
+                <th scope="row" className="columna-ancla">CONSOLIDADO</th>
+                <td className="numero">{formatearMedida(datos.total.venta)}</td>
+                <td className="numero">{kilos(datos.total.kilos)}</td>
+                <td className="numero">{porcentaje(datos.total.margen_porcentaje)}</td>
+                <td className="numero">{porcentaje(datos.total.participacion)}</td>
+              </tr>
+              {filas.length === 0 ? (
+                <tr>
+                  <td colSpan={5} className="tenue">Nada coincide con «{busqueda}».</td>
+                </tr>
+              ) : null}
+              {filas.map(({ id, nivel, nodo, abierta, conHijos }) => {
+                const negativo = nodo.margen_porcentaje !== null && nodo.margen_porcentaje.startsWith("-");
+                return (
+                  <tr key={id} className={`cruce-agro__nivel-${nivel}${nivel === 0 ? " fila-total" : ""}`}>
+                    <th scope="row" className="columna-ancla">
+                      {conHijos ? (
+                        <button
+                          type="button"
+                          aria-expanded={abierta}
+                          className="cruce-agro__detalle-toggle"
+                          style={{ paddingLeft: `${nivel * 1.25}rem` }}
+                          onClick={() => alternar(id)}
+                        >
+                          <span aria-hidden="true">{abierta ? "▾" : "▸"}</span>
+                          {nodo.nombre}
+                          <small className="tenue"> {numero(nodo.hijos.length)} {nivel === 0 ? "clientes" : "productos"}</small>
+                        </button>
+                      ) : (
+                        <span className="cruce-agro__hoja" style={{ paddingLeft: `${nivel * 1.25 + 1.1}rem` }}>
+                          {nodo.nombre}
+                        </span>
+                      )}
+                    </th>
+                    <td className="numero">{formatearMedida(nodo.venta)}</td>
+                    <td className="numero">{kilos(nodo.kilos)}</td>
+                    <td className={`numero${negativo ? " negativo" : ""}`}>{porcentaje(nodo.margen_porcentaje)}</td>
+                    <td className="numero">{porcentaje(nodo.participacion)}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </Tarjeta>
+  );
+}
 function ComparativoDiarioVendedorCliente({
   filtros,
   vendedor,

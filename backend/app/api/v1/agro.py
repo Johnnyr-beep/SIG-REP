@@ -112,6 +112,7 @@ from app.schemas.agro import (
     RespuestaCruceAgro,
     RespuestaCuboAgro,
     RespuestaDetalleVentaComercialAgro,
+    RespuestaJerarquiaCruceAgro,
     RespuestaResumenAgro,
     RespuestaSerieMensualAgro,
     RespuestaVentaDiariaAgro,
@@ -485,6 +486,33 @@ def cruce(
     )
     return AgroReportesService(sesion).cruce(
         _filtros(periodo, hasta, desde, centro, medida, tipo_item, especie, tipo_comercial), por
+    )
+
+
+@router.get(
+    "/cruce/jerarquia",
+    response_model=RespuestaJerarquiaCruceAgro,
+    summary="Vendedor → cliente → producto con subtotales",
+)
+def jerarquia_cruce(
+    usuario: Annotated[
+        Usuario, Depends(exigir_permiso_consulta_agro(PERMISO_AGRO_CONSULTAR_CRUCE_COMERCIAL))
+    ],
+    sesion: SesionDep,
+    peticion: Request,
+    periodo: str = PeriodoQuery,
+    hasta: date | None = None,
+    desde: date | None = None,
+    centro: str | None = None,
+    medida: Medida = Medida.VALOR,
+    tipo_item: str | None = TipoItemQuery,
+    especie: str | None = EspecieQuery,
+    tipo_comercial: str | None = TipoComercialQuery,
+) -> RespuestaJerarquiaCruceAgro:
+    """El árbol completo del corte: ningún nivel se recorta, cada uno suma sus hijos."""
+    validar_filtros_agro(usuario, peticion)
+    return AgroReportesService(sesion).jerarquia_cruce(
+        _filtros(periodo, hasta, desde, centro, medida, tipo_item, especie, tipo_comercial)
     )
 
 

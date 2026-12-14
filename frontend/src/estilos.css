@@ -1885,6 +1885,47 @@ button.indicador {
   cursor: pointer;
 }
 
+/* Árbol vendedor → cliente → producto: el nivel se lee por la sangría y el
+   peso de la fuente, sin franjas ni bordes de color. */
+.cruce-agro__arbol-acciones {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--espacio-2);
+  align-items: center;
+}
+
+.cruce-agro__arbol-acciones .campo__control {
+  min-width: 16rem;
+}
+
+.cruce-agro__arbol .columna-ancla {
+  min-width: 22rem;
+  max-width: 30rem;
+  white-space: normal;
+}
+
+.cruce-agro__nivel-1 th {
+  font-weight: 600;
+  background: color-mix(in srgb, var(--primario) 4%, var(--superficie));
+}
+
+.cruce-agro__nivel-1 td {
+  background: color-mix(in srgb, var(--primario) 4%, var(--superficie));
+}
+
+.cruce-agro__nivel-2 th {
+  font-weight: 400;
+  color: var(--texto-suave);
+}
+
+.cruce-agro__nivel-2 td {
+  color: var(--texto-suave);
+}
+
+.cruce-agro__hoja {
+  display: inline-block;
+}
+
 .cruce-agro__detalle-toggle:focus-visible {
   outline: 2px solid var(--acento);
   outline-offset: 2px;

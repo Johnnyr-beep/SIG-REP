@@ -42,6 +42,7 @@ import type {
   RechazoAgro,
   ResumenPresupuestoMensual,
   RespuestaCruceAgro,
+  RespuestaJerarquiaCruceAgro,
   RespuestaComparativoDiarioCruce,
   RespuestaCuboAgro,
   RespuestaDetalleVentaComercialAgro,
@@ -122,6 +123,8 @@ export const clavesAgro = {
     ["agro", "reporte", "resumen", por, filtros] as const,
   cruce: (filtros: FiltrosAgro, por: EjeCruceAgro) =>
     ["agro", "reporte", "cruce", por, filtros] as const,
+  cruceJerarquia: (filtros: FiltrosAgro) =>
+    ["agro", "reporte", "cruce-jerarquia", filtros] as const,
   cruceDiario: (filtros: FiltrosAgro, vendedor: string, cliente: string) =>
     ["agro", "reporte", "cruce-diario", vendedor, cliente, filtros] as const,
   cubo: (filtros: FiltrosAgro, dimensiones: string) =>
@@ -323,6 +326,22 @@ export function useCruceAgro(
     queryFn: () =>
       peticion<RespuestaCruceAgro>("/agro/cruce", {
         parametros: { ...comoParametros(filtros), por },
+      }),
+    enabled: habilitado,
+    staleTime: 60_000,
+  });
+}
+
+/** Árbol vendedor → cliente → producto del corte completo, sin recorte. */
+export function useJerarquiaCruceAgro(
+  filtros: FiltrosAgro,
+  habilitado = true,
+): UseQueryResult<RespuestaJerarquiaCruceAgro> {
+  return useQuery({
+    queryKey: clavesAgro.cruceJerarquia(filtros),
+    queryFn: () =>
+      peticion<RespuestaJerarquiaCruceAgro>("/agro/cruce/jerarquia", {
+        parametros: comoParametros(filtros),
       }),
     enabled: habilitado,
     staleTime: 60_000,

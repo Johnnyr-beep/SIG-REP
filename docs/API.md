@@ -601,6 +601,12 @@ GET    /agro/cruce?por=<cruce>&...
            consolidado, filas: [{claves:[], nombres:[], ...<indicadores>}],
            truncado, limite, parametros_calculo}
 
+GET    /agro/cruce/jerarquia?<mismos filtros, sin por>
+       -> {periodo, fecha_corte, medida,
+           total: <nodo>, vendedores: [<nodo>], parametros_calculo}
+          nodo = {clave, nombre, venta, kilos, margen_porcentaje, participacion,
+                  hijos: [<nodo>]}   (vendedor → clientes → productos)
+
 GET    /agro/venta-diaria?periodo=&desde=&hasta=&centro=&medida=
        -> {..., desde, hasta, fechas: [],
            presupuesto_diario_por_centro: {"301": "…"|null},
@@ -617,6 +623,15 @@ no `/agro/{reporte}/exportar`— porque un comodín en la primera posición tamb
 capturaría `/agro/presupuesto/cuadre` y `/agro/ingesta/corridas`, que existen. Un
 `por` que no pertenezca al enumerado del reporte pedido es **404 con su motivo**,
 no 500.
+
+**`/agro/cruce/jerarquia`** es el árbol vendedor → cliente → producto que
+pinta la pantalla «Vendedor, cliente y producto» en su segunda opción. A
+diferencia de `/agro/cruce`, **no se recorta**: se agrega una vez por la terna
+completa (hasta unas 4.500 combinaciones al mes) y se suma hacia arriba, así
+que cada cliente es exactamente la suma de sus productos y cada vendedor la de
+sus clientes. Cada nodo trae solo venta (en la medida pedida), kilos,
+`margen_porcentaje` (regla de costo completo, como siempre) y `participacion`
+sobre la venta del corte entero. Los niveles van ordenados por venta.
 
 El bloque `<indicadores>` es el mismo en los siete ejes, en los dos cruces y en
 el consolidado:

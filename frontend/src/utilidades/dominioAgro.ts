@@ -183,8 +183,8 @@ export const EJES_CRUCE: readonly {
   },
   {
     valor: "vendedor-cliente-producto",
-    etiqueta: "Vendedor × cliente × producto",
-    ayuda: "El mismo cruce abierto por producto. Es el que más se trunca.",
+    etiqueta: "Vendedor → cliente → producto",
+    ayuda: "Árbol con subtotales por vendedor y por cliente, abierto hasta el producto. Trae el corte completo.",
   },
 ];
 

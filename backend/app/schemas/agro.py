@@ -642,6 +642,40 @@ class RespuestaCruceAgro(EsquemaBase):
     parametros_calculo: ParametrosCalculoAgro
 
 
+class NodoJerarquiaAgro(EsquemaBase):
+    """Un vendedor, un cliente o un producto en el árbol del cruce.
+
+    Las cuatro cifras que pidió gerencia y nada más: venta en la medida del
+    reporte, kilos, porcentaje de utilidad y participación sobre el corte
+    completo. `hijos` son los clientes del vendedor o los productos del
+    cliente; en el producto va vacío.
+    """
+
+    clave: str
+    nombre: str
+    venta: DecimalStr
+    kilos: DecimalStr
+    margen_porcentaje: DecimalStr | None
+    participacion: DecimalStr | None
+    hijos: list[NodoJerarquiaAgro] = Field(default_factory=list)
+
+
+class RespuestaJerarquiaCruceAgro(EsquemaBase):
+    """`GET /agro/cruce/jerarquia` — vendedor → cliente → producto, sin recorte.
+
+    Cada nivel suma exactamente sus hijos y el total es el del corte entero:
+    el árbol se construye de la agregación completa, no de un top-N, así que
+    los subtotales por vendedor y por cliente son los verdaderos.
+    """
+
+    periodo: str
+    fecha_corte: date
+    medida: Medida
+    total: NodoJerarquiaAgro
+    vendedores: list[NodoJerarquiaAgro]
+    parametros_calculo: ParametrosCalculoAgro
+
+
 class PuntoComparativoDiarioCruce(EsquemaBase):
     fecha: date
     venta_actual: DecimalStr | None

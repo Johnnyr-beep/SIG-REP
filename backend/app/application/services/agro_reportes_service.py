@@ -72,6 +72,7 @@ from app.domain.indicadores import (
     InsumosIndicadores,
     calcular_indicadores,
     dividir,
+    margen_porcentaje,
     redondear,
     redondear_no_nulo,
     redondear_porcentaje,
@@ -106,6 +107,7 @@ from app.schemas.agro import (
     FotoCostosAgro,
     IndicadoresAgro,
     MesSerieAgro,
+    NodoJerarquiaAgro,
     ParametrosCalculoAgro,
     PuntoComparativoDiarioCruce,
     RespuestaComparativoDiarioCruce,
@@ -113,6 +115,7 @@ from app.schemas.agro import (
     RespuestaCruceAgro,
     RespuestaCuboAgro,
     RespuestaDetalleVentaComercialAgro,
+    RespuestaJerarquiaCruceAgro,
     RespuestaResumenAgro,
     RespuestaSerieMensualAgro,
     RespuestaVentaDiariaAgro,
@@ -1436,6 +1439,96 @@ class AgroReportesService:
             filas=filas,
             truncado=truncado,
             limite=limite,
+            parametros_calculo=self._parametros(ctx, consolidado, None),
+        )
+
+    def jerarquia_cruce(self, filtros: FiltrosAgro) -> RespuestaJerarquiaCruceAgro:
+        """Vendedor → cliente → producto con subtotales reales en cada nivel.
+
+        Se agrega una sola vez por la terna completa y se suma hacia arriba, así
+        que cada cliente es exactamente la suma de sus productos y cada vendedor
+        la de sus clientes; no hay top-N en ningún nivel. La participación de
+        todos los nodos se divide entre la venta del corte entero, de modo que
+        las de los vendedores suman 100 % y las de los productos de un cliente
+        suman la de ese cliente.
+        """
+        ctx = self._contexto(filtros)
+        columnas = [COLUMNA_DIMENSION[tipo] for tipo in EjeCruce.VENDEDOR_CLIENTE_PRODUCTO.tipos]
+        agregados = self._agregar(ctx, columnas)
+
+        total = TotalesAgro()
+        por_vendedor: dict[int, TotalesAgro] = {}
+        por_cliente: dict[tuple[int, int], TotalesAgro] = {}
+        productos: dict[tuple[int, int], list[tuple[int, TotalesAgro]]] = {}
+        for (vendedor, cliente, item), totales in agregados.items():
+            total.sumar(totales)
+            por_vendedor.setdefault(vendedor, TotalesAgro()).sumar(totales)
+            por_cliente.setdefault((vendedor, cliente), TotalesAgro()).sumar(totales)
+            productos.setdefault((vendedor, cliente), []).append((item, totales))
+        base = total.medida(ctx.medida)
+
+        def nodo(
+            identificador: int, totales: TotalesAgro, hijos: list[NodoJerarquiaAgro]
+        ) -> NodoJerarquiaAgro:
+            miembro = ctx.catalogo.get(identificador)
+            return NodoJerarquiaAgro(
+                clave=miembro.clave if miembro is not None else str(identificador),
+                nombre=miembro.nombre if miembro is not None else str(identificador),
+                venta=redondear_no_nulo(totales.medida(ctx.medida), ctx.medida.decimales),
+                kilos=redondear_no_nulo(totales.kilos, 3),
+                margen_porcentaje=redondear_porcentaje(
+                    margen_porcentaje(
+                        totales.valor, totales.costo, costo_completo=totales.costo_completo
+                    )
+                ),
+                participacion=redondear_porcentaje(dividir(totales.medida(ctx.medida), base)),
+                hijos=hijos,
+            )
+
+        def por_venta(pares: list[tuple[int, TotalesAgro]]) -> list[tuple[int, TotalesAgro]]:
+            return sorted(pares, key=lambda par: -par[1].medida(ctx.medida))
+
+        vendedores: list[NodoJerarquiaAgro] = []
+        for vendedor, totales_vendedor in por_venta(list(por_vendedor.items())):
+            clientes_del = [
+                (cliente, totales_cliente)
+                for (v, cliente), totales_cliente in por_cliente.items()
+                if v == vendedor
+            ]
+            clientes: list[NodoJerarquiaAgro] = []
+            for cliente, totales_cliente in por_venta(clientes_del):
+                hijos = [
+                    nodo(item, totales_item, [])
+                    for item, totales_item in por_venta(productos[(vendedor, cliente)])
+                ]
+                clientes.append(nodo(cliente, totales_cliente, hijos))
+            vendedores.append(nodo(vendedor, totales_vendedor, clientes))
+
+        habiles, trabajados, ideal_cia = self._dias_compania(ctx)
+        consolidado = self._indicadores(
+            ctx,
+            total,
+            base,
+            presupuesto=None,
+            dias_habiles=habiles,
+            dias_trabajados=trabajados,
+            ideal_agregado=ideal_cia,
+        )
+        raiz = NodoJerarquiaAgro(
+            clave="",
+            nombre="CONSOLIDADO",
+            venta=consolidado.venta,
+            kilos=consolidado.kilos,
+            margen_porcentaje=consolidado.margen_porcentaje,
+            participacion=redondear_porcentaje(Decimal("1")) if base else None,
+            hijos=[],
+        )
+        return RespuestaJerarquiaCruceAgro(
+            periodo=ctx.periodo.codigo,
+            fecha_corte=ctx.fecha_corte,
+            medida=ctx.medida,
+            total=raiz,
+            vendedores=vendedores,
             parametros_calculo=self._parametros(ctx, consolidado, None),
         )
 
