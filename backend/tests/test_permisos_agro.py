@@ -3,10 +3,11 @@ from __future__ import annotations
 from datetime import date
 
 from fastapi.testclient import TestClient
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.domain.enums import Rol
-from app.infrastructure.models.usuario import UsuarioPermiso
+from app.infrastructure.models.usuario import Usuario, UsuarioPermiso
 from tests.conftest import _crear_usuario, autenticar
 
 
@@ -136,3 +137,18 @@ def test_detalle_categoria_comercial_requiere_permiso_de_reportes(
     assert respuesta.status_code == 200, respuesta.text
     assert respuesta.json()["categoria"] == "cortes"
     assert respuesta.json()["filas"] == []
+
+
+def test_costos_margen_agro_exige_su_propio_permiso(
+    cliente_http: TestClient, sesion: Session
+) -> None:
+    """Reportes de ventas ya no abre Costos y margen: hace falta el permiso propio."""
+    cabeceras = _consulta_agro(sesion, cliente_http, "PERMISO_AGRO_CONSULTAR_REPORTES_VENTAS")
+    ruta = f"/api/v1/agro/costos-margen?periodo={date.today():%Y-%m}"
+
+    assert cliente_http.get(ruta, headers=cabeceras).status_code == 403
+
+    usuario_id = sesion.scalar(select(Usuario.id).where(Usuario.usuario == "consulta_agro"))
+    sesion.add(UsuarioPermiso(usuario_id=usuario_id, codigo="PERMISO_AGRO_CONSULTAR_COSTOS_MARGEN"))
+    sesion.commit()
+    assert cliente_http.get(ruta, headers=cabeceras).status_code != 403

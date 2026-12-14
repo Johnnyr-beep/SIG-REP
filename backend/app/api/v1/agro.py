@@ -52,6 +52,7 @@ from app.core.deps import (
     PERMISO_AGRO_CONFIGURAR_EJE_CRUCE,
     PERMISO_AGRO_CONFIGURAR_EJE_RESUMEN,
     PERMISO_AGRO_CONSULTAR_CALENDARIO,
+    PERMISO_AGRO_CONSULTAR_COSTOS_MARGEN,
     PERMISO_AGRO_CONSULTAR_CRUCE_COMERCIAL,
     PERMISO_AGRO_CONSULTAR_CUBO_COMERCIAL,
     PERMISO_AGRO_CONSULTAR_INGESTA,
@@ -298,7 +299,7 @@ def resumen(
 )
 def costos_margen_agro(
     usuario: Annotated[
-        Usuario, Depends(exigir_permiso_consulta_agro(PERMISO_AGRO_CONSULTAR_REPORTES_VENTAS))
+        Usuario, Depends(exigir_permiso_consulta_agro(PERMISO_AGRO_CONSULTAR_COSTOS_MARGEN))
     ],
     sesion: SesionDep,
     peticion: Request,
@@ -775,6 +776,7 @@ def dimensiones(
                 PERMISO_AGRO_CONSULTAR_PRESUPUESTO,
                 PERMISO_AGRO_CONSULTAR_RESUMEN,
                 PERMISO_AGRO_CONSULTAR_REPORTES_VENTAS,
+                PERMISO_AGRO_CONSULTAR_COSTOS_MARGEN,
                 PERMISO_AGRO_CONSULTAR_CUBO_COMERCIAL,
                 PERMISO_AGRO_CONSULTAR_CRUCE_COMERCIAL,
                 PERMISO_AGRO_CONSULTAR_VENTA_DIARIA,
@@ -1017,6 +1019,7 @@ def items_por_unidad(
                 PERMISO_AGRO_CONSULTAR_PRESUPUESTO,
                 PERMISO_AGRO_CONSULTAR_RESUMEN,
                 PERMISO_AGRO_CONSULTAR_REPORTES_VENTAS,
+                PERMISO_AGRO_CONSULTAR_COSTOS_MARGEN,
                 PERMISO_AGRO_CONSULTAR_INTELIGENCIA_GERENCIAL,
             )
         ),

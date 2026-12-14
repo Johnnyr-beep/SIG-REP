@@ -125,6 +125,7 @@ const RUTAS_POR_PERMISO: Record<string, string> = {
   PERMISO_AGRO_CONSULTAR_RESUMEN: "/agro",
   PERMISO_AGRO_CONSULTAR_INTELIGENCIA_GERENCIAL: "/agro/inteligencia-gerencial",
   PERMISO_AGRO_CONSULTAR_REPORTES_VENTAS: "/agro/reportes-ventas",
+  PERMISO_AGRO_CONSULTAR_COSTOS_MARGEN: "/agro/costos-margen",
   PERMISO_AGRO_CONSULTAR_CUBO_COMERCIAL: "/agro/cubo-comercial",
   PERMISO_AGRO_CONSULTAR_CRUCE_COMERCIAL: "/agro/cruce",
   PERMISO_AGRO_CONSULTAR_VENTA_DIARIA: "/agro/venta-diaria",
@@ -374,7 +375,7 @@ export function App() {
               <Route path="cubo-comercial" element={<AccesoModulo permiso="PERMISO_AGRO_CONSULTAR_CUBO_COMERCIAL"><CuboComercialAgro /></AccesoModulo>} />
               <Route path="venta-diaria" element={<AccesoModulo permiso="PERMISO_AGRO_CONSULTAR_VENTA_DIARIA"><VentaDiariaAgro /></AccesoModulo>} />
               <Route path="reportes-ventas" element={<AccesoModulo permiso="PERMISO_AGRO_CONSULTAR_REPORTES_VENTAS"><ReportesVentasAgro /></AccesoModulo>} />
-              <Route path="costos-margen" element={<AccesoModulo permiso="PERMISO_AGRO_CONSULTAR_REPORTES_VENTAS"><CostosMargenAgro /></AccesoModulo>} />
+              <Route path="costos-margen" element={<AccesoModulo permiso="PERMISO_AGRO_CONSULTAR_COSTOS_MARGEN"><CostosMargenAgro /></AccesoModulo>} />
               <Route
                 path="presupuesto"
                 element={

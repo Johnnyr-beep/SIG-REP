@@ -107,7 +107,7 @@ const MENU_AGRO: GrupoNav[] = [
       { ruta: "/agro", etiqueta: "Dashboard", icono: "◱", permiso: "PERMISO_AGRO_CONSULTAR_RESUMEN" },
       { ruta: "/agro/inteligencia-gerencial", etiqueta: "Inteligencia gerencial", icono: "◈", permiso: "PERMISO_AGRO_CONSULTAR_INTELIGENCIA_GERENCIAL" },
       { ruta: "/agro/reportes-ventas", etiqueta: "Reportes de ventas", icono: "▤", permiso: "PERMISO_AGRO_CONSULTAR_REPORTES_VENTAS" },
-      { ruta: "/agro/costos-margen", etiqueta: "Costos y margen", icono: "◒", permiso: "PERMISO_AGRO_CONSULTAR_REPORTES_VENTAS" },
+      { ruta: "/agro/costos-margen", etiqueta: "Costos y margen", icono: "◒", permiso: "PERMISO_AGRO_CONSULTAR_COSTOS_MARGEN" },
       { ruta: "/agro/cubo-comercial", etiqueta: "Cubo comercial", icono: "▥", permiso: "PERMISO_AGRO_CONSULTAR_CUBO_COMERCIAL" },
       { ruta: "/agro/cruce", etiqueta: "Vendedor, cliente y producto", icono: "◇", permiso: "PERMISO_AGRO_CONSULTAR_CRUCE_COMERCIAL" },
       { ruta: "/agro/venta-diaria", etiqueta: "Venta diaria", icono: "▦", permiso: "PERMISO_AGRO_CONSULTAR_VENTA_DIARIA" },
