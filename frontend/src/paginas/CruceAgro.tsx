@@ -353,9 +353,72 @@ function exportarArbolCsv(datos: RespuestaJerarquiaCruceAgro): void {
   URL.revokeObjectURL(enlace.href);
 }
 
+type ClaveOrdenArbol = "nombre" | "venta" | "kilos" | "margen_porcentaje" | "participacion";
+
+interface OrdenArbol {
+  clave: ClaveOrdenArbol;
+  descendente: boolean;
+}
+
+/** Ordena hermanos; los «—» (sin utilidad calculable) van siempre al final. */
+function ordenarNodos(nodos: NodoJerarquiaAgro[], orden: OrdenArbol): NodoJerarquiaAgro[] {
+  const signo = orden.descendente ? -1 : 1;
+  return [...nodos].sort((a, b) => {
+    if (orden.clave === "nombre") return signo * a.nombre.localeCompare(b.nombre, "es");
+    const va = a[orden.clave];
+    const vb = b[orden.clave];
+    if (va == null && vb == null) return 0;
+    if (va == null) return 1;
+    if (vb == null) return -1;
+    return signo * (Number(va) - Number(vb));
+  });
+}
+
+function EncabezadoArbol({
+  clave,
+  orden,
+  alOrdenar,
+  titulo,
+  children,
+}: {
+  clave: ClaveOrdenArbol;
+  orden: OrdenArbol;
+  alOrdenar: (clave: ClaveOrdenArbol) => void;
+  titulo?: string;
+  children: string;
+}) {
+  const activo = orden.clave === clave;
+  return (
+    <th
+      scope="col"
+      className={clave === "nombre" ? "columna-ancla" : "numero"}
+      aria-sort={activo ? (orden.descendente ? "descending" : "ascending") : "none"}
+    >
+      <button
+        type="button"
+        className={`tabla__ordenar${activo ? " tabla__ordenar--activo" : ""}`}
+        title={`${titulo ? `${titulo}. ` : ""}Clic para ordenar de mayor a menor; otro clic invierte.`}
+        onClick={() => alOrdenar(clave)}
+      >
+        {children}
+        <span className="tabla__flecha" aria-hidden="true">
+          {activo ? (orden.descendente ? "▼" : "▲") : "⇅"}
+        </span>
+      </button>
+    </th>
+  );
+}
+
 function ArbolCruce({ datos }: { datos: RespuestaJerarquiaCruceAgro }) {
   const [abiertos, setAbiertos] = useState<Set<string>>(() => new Set());
   const [busqueda, setBusqueda] = useState("");
+  const [orden, setOrden] = useState<OrdenArbol>({ clave: "venta", descendente: true });
+  const alOrdenar = (clave: ClaveOrdenArbol) =>
+    setOrden((actual) =>
+      actual.clave === clave
+        ? { clave, descendente: !actual.descendente }
+        : { clave, descendente: clave !== "nombre" },
+    );
   const patron = normalizar(useDeferredValue(busqueda).trim());
   const formatearMedida = datos.medida === "kilos" ? kilos : dinero;
   const enKilos = datos.medida === "kilos";
@@ -374,28 +437,28 @@ function ArbolCruce({ datos }: { datos: RespuestaJerarquiaCruceAgro }) {
     // ella, manda lo que el usuario abrió a mano.
     const abierto = (id: string, n: NodoJerarquiaAgro, ancestroCoincide: boolean) =>
       abiertos.has(id) || (!!patron && !coincide(n) && !ancestroCoincide && casa(n, patron));
-    for (const v of datos.vendedores) {
+    for (const v of ordenarNodos(datos.vendedores, orden)) {
       if (!casa(v, patron)) continue;
       const idV = `v:${v.clave}`;
       const abiertoV = abierto(idV, v, false);
       salida.push({ id: idV, nivel: 0, nodo: v, abierta: abiertoV, conHijos: v.hijos.length > 0 });
       if (!abiertoV) continue;
       const vCoincide = coincide(v);
-      for (const c of v.hijos) {
+      for (const c of ordenarNodos(v.hijos, orden)) {
         if (!vCoincide && !casa(c, patron)) continue;
         const idC = `c:${v.clave}:${c.clave}`;
         const abiertoC = abierto(idC, c, vCoincide);
         salida.push({ id: idC, nivel: 1, nodo: c, abierta: abiertoC, conHijos: c.hijos.length > 0 });
         if (!abiertoC) continue;
         const cCoincide = vCoincide || coincide(c);
-        for (const p of c.hijos) {
+        for (const p of ordenarNodos(c.hijos, orden)) {
           if (!cCoincide && !casa(p, patron)) continue;
           salida.push({ id: `p:${v.clave}:${c.clave}:${p.clave}`, nivel: 2, nodo: p, abierta: false, conHijos: false });
         }
       }
     }
     return salida;
-  }, [datos, abiertos, patron]);
+  }, [datos, abiertos, patron, orden]);
 
   const alternar = (id: string) =>
     setAbiertos((actual) => {
@@ -446,11 +509,11 @@ function ArbolCruce({ datos }: { datos: RespuestaJerarquiaCruceAgro }) {
           <table className="tabla tabla--anclada cruce-agro__arbol">
             <thead>
               <tr>
-                <th scope="col" className="columna-ancla">Vendedor / cliente / producto</th>
-                <th scope="col" className="numero">{enKilos ? "Venta (kg)" : "Venta ($)"}</th>
-                <th scope="col" className="numero">Kilos</th>
-                <th scope="col" className="numero" title="(Venta − Costo) ÷ Venta, en pesos">% utilidad</th>
-                <th scope="col" className="numero" title="Sobre la venta total del corte">Participación</th>
+                <EncabezadoArbol clave="nombre" orden={orden} alOrdenar={alOrdenar}>Vendedor / cliente / producto</EncabezadoArbol>
+                <EncabezadoArbol clave="venta" orden={orden} alOrdenar={alOrdenar}>{enKilos ? "Venta (kg)" : "Venta ($)"}</EncabezadoArbol>
+                <EncabezadoArbol clave="kilos" orden={orden} alOrdenar={alOrdenar}>Kilos</EncabezadoArbol>
+                <EncabezadoArbol clave="margen_porcentaje" orden={orden} alOrdenar={alOrdenar} titulo="(Venta − Costo) ÷ Venta, en pesos">% utilidad</EncabezadoArbol>
+                <EncabezadoArbol clave="participacion" orden={orden} alOrdenar={alOrdenar} titulo="Sobre la venta total del corte">Participación</EncabezadoArbol>
               </tr>
             </thead>
             <tbody>
