@@ -165,6 +165,8 @@ export interface AgroTatResumen {
   total_cantidad: string;
   total_subtotal: string;
   tipos_comerciales: string[];
+  /** Ítems de factura del rango (`1331 - LOMO FINO ...`), sin aplicar el filtro de ítem. */
+  items: string[];
   respaldo_local: boolean;
 }
 

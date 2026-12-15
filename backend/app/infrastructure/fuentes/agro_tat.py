@@ -1,10 +1,12 @@
 from __future__ import annotations
 
 import csv
+import threading
 from collections.abc import Iterator
 from dataclasses import dataclass
-from datetime import date, datetime, time, timedelta
+from datetime import date, datetime, time
 from decimal import Decimal
+from time import monotonic
 
 import httpx
 from pydantic import SecretStr
@@ -38,6 +40,8 @@ class ErrorFuenteTat(ErrorSigrep):
 class LineaTat:
     fecha_documento: date
     nro_documento: str
+    #: SIESA rotula la columna `tipo_comercial`, pero lo que entrega es el ítem
+    #: de la factura en la forma `1331 - LOMO FINO* SI - 71391`.
     tipo_comercial: str | None
     cliente_factura: str | None
     razon_social_cliente: str | None
@@ -47,6 +51,16 @@ class LineaTat:
     cantidad_inv: Decimal
     valor_subtotal: Decimal
     hora_documento: time | None = None
+
+
+_TTL_CACHE_SEG = 600.0
+_cache: dict[tuple[date, date], tuple[float, list[LineaTat]]] = {}
+_bloqueo = threading.Lock()
+
+
+def limpiar_cache_tat() -> None:
+    """Solo para pruebas."""
+    _cache.clear()
 
 
 def _parsear_hora_documento(hora: object, fecha: object) -> time | None:
@@ -120,13 +134,26 @@ class FuenteVentasTat:
         )
         self._propio = cliente is None
 
-    def obtener_ventas(self, desde: date, hasta: date) -> Iterator[LineaTat]:
-        dia = desde
-        while dia <= hasta:
-            yield from self._obtener_ventas_dia(dia)
-            dia += timedelta(days=1)
+    def obtener_ventas(self, desde: date, hasta: date) -> list[LineaTat]:
+        """Las líneas del rango, con caché de diez minutos por `(desde, hasta)`.
 
-    def _obtener_ventas_dia(self, dia: date) -> Iterator[LineaTat]:
+        El CSV de SIESA es una descarga completa (ignora `limit`) y una sola
+        solicitud por rango tarda la mitad que pedir día por día; la caché deja
+        cambiar el filtro de ítem en pantalla sin volver a SIESA.
+        """
+        clave = (desde, hasta)
+        entrada = _cache.get(clave)
+        if entrada is not None and monotonic() - entrada[0] < _TTL_CACHE_SEG:
+            return entrada[1]
+        with _bloqueo:
+            entrada = _cache.get(clave)
+            if entrada is not None and monotonic() - entrada[0] < _TTL_CACHE_SEG:
+                return entrada[1]
+            filas = list(self._descargar(desde, hasta))
+            _cache[clave] = (monotonic(), filas)
+            return filas
+
+    def _descargar(self, desde: date, hasta: date) -> Iterator[LineaTat]:
         try:
             with self._cliente.stream(
                 "GET",
@@ -135,8 +162,8 @@ class FuenteVentasTat:
                     "Authorization": self.configuracion.token.get_secret_value().removeprefix("1-")
                 },
                 params={
-                    "fecha_inicio": dia.isoformat(),
-                    "fecha_fin": dia.isoformat(),
+                    "fecha_inicio": desde.isoformat(),
+                    "fecha_fin": hasta.isoformat(),
                     "cia": self.configuracion.cia,
                     "limit": LIMITE_TAT,
                     "format": "csv",

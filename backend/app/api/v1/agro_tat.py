@@ -21,10 +21,18 @@ def listar(
     fecha_inicio: date,
     fecha_fin: date,
     tipo_comercial: str | None = Query(default=None, min_length=1, max_length=120),
+    item: str | None = Query(
+        default=None,
+        min_length=1,
+        max_length=120,
+        description="Ítem de factura: código o parte de la descripción, sin distinguir mayúsculas.",
+    ),
     limit: int | None = Query(default=None, ge=1, le=5000),
     offset: int = Query(0, ge=0),
 ) -> AgroTatResumen:
-    return AgroTatService(sesion).listar(fecha_inicio, fecha_fin, tipo_comercial, limit, offset)
+    return AgroTatService(sesion).listar(
+        fecha_inicio, fecha_fin, tipo_comercial, limit, offset, item=item
+    )
 
 
 @router.post("/ingesta", response_model=AgroTatIngestaSalida, summary="Ingerir ventas TAT")

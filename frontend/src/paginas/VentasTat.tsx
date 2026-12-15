@@ -9,14 +9,18 @@ export function VentasTat() {
   const hoy = fechaHoy();
   const [fechaInicio, setFechaInicio] = useState(hoy.slice(0, 8) + "01");
   const [fechaFin, setFechaFin] = useState(hoy);
-  const [tipoComercial, setTipoComercial] = useState("");
+  const [item, setItem] = useState("");
   const filtros: FiltrosTat = {
     fecha_inicio: fechaInicio,
     fecha_fin: fechaFin,
-    tipo_comercial: tipoComercial || undefined,
+    item: item.trim() || undefined,
   };
   const [filtrosConsultados, setFiltrosConsultados] = useState<FiltrosTat>(filtros);
   const consulta = useVentasTat(filtrosConsultados);
+  const itemsDelRango = consulta.data?.items ?? [];
+  const facturasDistintas = consulta.data
+    ? new Set(consulta.data.filas.map((fila) => fila.nro_documento)).size
+    : 0;
 
   return (
     <div className="pila">
@@ -55,20 +59,22 @@ export function VentasTat() {
             <span>Fecha final</span>
             <input className="campo__control" type="date" value={fechaFin} min={fechaInicio} onChange={(evento) => setFechaFin(evento.target.value)} required />
           </label>
-          <label className="filtros__campo">
-            <span>Tipo comercial</span>
-            <select
+          <label className="filtros__campo filtros__campo--ancho">
+            <span>Ítem de factura</span>
+            <input
               className="campo__control"
-              value={tipoComercial}
-              onChange={(evento) => setTipoComercial(evento.target.value)}
-            >
-              <option value="">Todos</option>
-              {(consulta.data?.tipos_comerciales ?? []).map((tipo) => (
-                <option key={tipo} value={tipo}>
-                  {tipo}
-                </option>
+              type="search"
+              list="ventas-tat-items"
+              value={item}
+              placeholder="Código o descripción, p. ej. 1331 o lomo"
+              autoComplete="off"
+              onChange={(evento) => setItem(evento.target.value)}
+            />
+            <datalist id="ventas-tat-items">
+              {itemsDelRango.map((nombre) => (
+                <option key={nombre} value={nombre} />
               ))}
-            </select>
+            </datalist>
           </label>
           <div className="filtros__acciones">
             <button type="submit" className="boton boton--principal">Consultar</button>
@@ -77,35 +83,48 @@ export function VentasTat() {
       </Tarjeta>
 
       <AvisoError error={consulta.error} />
-      {consulta.isLoading ? <Cargando texto="Cargando ventas TAT…" /> : null}
+      {consulta.isLoading ? (
+        <Cargando texto="Consultando facturas TAT en SIESA; un mes completo puede tardar cerca de un minuto…" />
+      ) : null}
       {consulta.data ? (
-        <Tarjeta titulo={`${numero(consulta.data.filas.length)} facturas`} sinRelleno>
+        <Tarjeta
+          titulo={`${numero(consulta.data.filas.length)} líneas en ${numero(facturasDistintas)} facturas`}
+          descripcion={filtrosConsultados.item ? `Ítem: ${filtrosConsultados.item}` : undefined}
+          sinRelleno
+        >
           {consulta.data.filas.length === 0 ? (
-            <Vacio titulo="No hay ventas en este rango" detalle="Ajuste las fechas para consultar otro período." />
+            <Vacio
+              titulo={filtrosConsultados.item ? "Ningún ítem coincide" : "No hay ventas en este rango"}
+              detalle={
+                filtrosConsultados.item
+                  ? "Pruebe con el código o con otra parte de la descripción."
+                  : "Ajuste las fechas para consultar otro período."
+              }
+            />
           ) : (
             <div className="tabla-envoltorio">
               <table className="tabla tabla--compacta tabla--ventas-tat">
                 <thead>
                   <tr>
                     <th>Fecha</th><th>Hora</th><th>Documento</th><th>Sucursal</th><th>Cliente</th>
-                    <th>Tipo comercial</th><th className="numero">Cantidad</th><th className="numero">Venta subtotal</th>
+                    <th>Ítem</th><th className="numero">Cantidad</th><th className="numero">Venta subtotal</th>
                   </tr>
                 </thead>
                 <tbody>
                   {consulta.data.filas.map((fila) => (
-                    <tr key={`${fila.fecha_documento}-${fila.nro_documento}-${fila.cliente_factura}`}>
+                    <tr key={`${fila.fecha_documento}-${fila.nro_documento}-${fila.cliente_factura}-${fila.tipo_comercial}`}>
                       <td>{fila.fecha_documento}</td>
                       <td>{fila.hora_documento?.slice(0, 8) ?? "—"}</td>
                       <td className="mono">{fila.nro_documento}</td>
                       <td>{fila.descripcion_sucursal ?? fila.codigo_sucursal ?? "—"}</td>
                       <td>{fila.razon_social_cliente ?? fila.cliente_factura ?? "—"}</td>
                       <td>{fila.tipo_comercial ?? "—"}</td>
-                      <td className="numero">{fila.cantidad_inv}</td>
-                      <td className="numero">{fila.valor_subtotal}</td>
+                      <td className="numero">{numero(fila.cantidad_inv, 2)}</td>
+                      <td className="numero">{dinero(fila.valor_subtotal)}</td>
                     </tr>
                   ))}
                 </tbody>
-                <tfoot><tr><th colSpan={6}>Total</th><th className="numero">{consulta.data.total_cantidad}</th><th className="numero">{consulta.data.total_subtotal}</th></tr></tfoot>
+                <tfoot><tr><th colSpan={6}>Total</th><th className="numero">{numero(consulta.data.total_cantidad, 2)}</th><th className="numero">{dinero(consulta.data.total_subtotal)}</th></tr></tfoot>
               </table>
             </div>
           )}

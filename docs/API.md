@@ -1011,6 +1011,29 @@ entrega NIT ni código de tercero —es la única dimensión sin identificador
 propio—, así que la clave es el nombre. Un consumidor no debe pintar una columna
 de código para ese eje. Está pedido a la API en `INTEGRACION-SIESA §4.5`.
 
+### Ventas TAT — `/agro/tat`
+
+```
+GET /agro/tat?fecha_inicio=2026-12-01&fecha_fin=2026-12-15[&item=lomo][&tipo_comercial=...][&limit=&offset=]
+  -> {filas, total_cantidad, total_subtotal, items, tipos_comerciales, respaldo_local}
+POST /agro/tat/ingesta  {fecha_inicio, fecha_fin}
+```
+
+Lee en vivo `GET /ventas/facturas-agropecuaria-tat` de SIESA (CSV completo,
+**una sola solicitud por rango**, caché de diez minutos por `(desde, hasta)`;
+un mes son ~9 MB y cerca de 40 s). Si SIESA falla y hay filas ingeridas con
+`POST /agro/tat/ingesta`, responde con ellas y `respaldo_local=true`.
+
+Cada fila es una **línea de factura**: SIESA entrega el ítem en la columna que
+rotula `tipo_comercial`, en la forma `1331 - LOMO FINO* SI - 71391`. El filtro
+`item` busca por subcadena sobre esa columna, sin distinguir mayúsculas ni
+tildes, así que sirve el código (`1331`) o un trozo de la descripción (`lomo`);
+`tipo_comercial` sigue exigiendo coincidencia exacta. `items` lista los ítems
+distintos del rango **antes** de aplicar el filtro, para alimentar el selector;
+`tipos_comerciales` es la misma lista y se conserva por compatibilidad. Los
+totales corresponden a las filas filtradas, no a la página. Requiere
+`PERMISO_AGRO_CONSULTAR_TAT`.
+
 ---
 
 ## Financiero — Grupo Santacruz

@@ -682,6 +682,11 @@ textarea {
   overflow-wrap: anywhere;
 }
 
+.filtros__campo--ancho {
+  flex: 1 1 280px;
+  min-width: 240px;
+}
+
 .rejilla {
   display: grid;
   gap: var(--espacio-4);

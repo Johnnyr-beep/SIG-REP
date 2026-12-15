@@ -6,9 +6,14 @@ from decimal import Decimal
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
+from app.domain.normalizacion import sin_acentos
 from app.infrastructure.fuentes.agro_tat import ErrorFuenteTat, FuenteVentasTat, LineaTat
 from app.infrastructure.models.agro_tat import AgroTatCorrida, AgroTatVenta
 from app.schemas.agro_tat import AgroTatIngestaSalida, AgroTatResumen, AgroTatVentaSalida
+
+
+def _clave_busqueda(texto: str) -> str:
+    return sin_acentos(texto).casefold()
 
 
 class AgroTatService:
@@ -23,7 +28,17 @@ class AgroTatService:
         limite: int | None,
         offset: int,
         fuente: FuenteVentasTat | None = None,
+        item: str | None = None,
     ) -> AgroTatResumen:
+        """Líneas del rango, filtradas en memoria.
+
+        `tipo_comercial` exige coincidencia exacta con la columna; `item` busca
+        por subcadena, sin distinguir mayúsculas ni tildes, sobre esa misma
+        columna, que es donde SIESA entrega el ítem (`1331 - LOMO FINO ...`), así
+        que sirve tanto el código como un trozo de la descripción. La lista
+        `items` de la respuesta se arma antes de filtrar para que el selector
+        no se vacíe al elegir uno.
+        """
         origen_propio = fuente is None
         origen = fuente or FuenteVentasTat()
         filas: list[AgroTatVentaSalida] = []
@@ -32,6 +47,7 @@ class AgroTatService:
         total_subtotal = Decimal(0)
         indice_filtrado = 0
         respaldo_local = False
+        busqueda_item = _clave_busqueda(item.strip()) if item and item.strip() else None
         try:
             try:
                 filas_fuente = origen.obtener_ventas(desde, hasta)
@@ -50,6 +66,11 @@ class AgroTatService:
                 tipos_comerciales.add(fila.tipo_comercial)
             if tipo_comercial is not None and fila.tipo_comercial != tipo_comercial:
                 continue
+            if busqueda_item is not None and (
+                fila.tipo_comercial is None
+                or busqueda_item not in _clave_busqueda(fila.tipo_comercial)
+            ):
+                continue
 
             total_cantidad += fila.cantidad_inv
             total_subtotal += fila.valor_subtotal
@@ -60,11 +81,13 @@ class AgroTatService:
                 filas.append(AgroTatVentaSalida.model_validate(fila))
             indice_filtrado += 1
 
+        items = sorted(tipos_comerciales)
         return AgroTatResumen(
             filas=filas,
             total_cantidad=total_cantidad.quantize(Decimal("0.001")),
             total_subtotal=total_subtotal.quantize(Decimal("0.01")),
-            tipos_comerciales=sorted(tipos_comerciales),
+            tipos_comerciales=items,
+            items=items,
             respaldo_local=respaldo_local,
         )
 

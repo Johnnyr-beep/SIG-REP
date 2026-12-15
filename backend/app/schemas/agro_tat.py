@@ -2,6 +2,8 @@ from __future__ import annotations
 
 from datetime import date, time
 
+from pydantic import Field
+
 from app.schemas.common import DecimalStr, EsquemaBase
 
 
@@ -23,7 +25,11 @@ class AgroTatResumen(EsquemaBase):
     filas: list[AgroTatVentaSalida]
     total_cantidad: DecimalStr
     total_subtotal: DecimalStr
+    #: Valores distintos de la columna `tipo_comercial` en el rango (sin filtrar).
     tipos_comerciales: list[str]
+    #: Ítems de factura distintos del rango, en la forma `1331 - LOMO FINO ...`;
+    #: es la misma columna, que SIESA rotula `tipo_comercial`.
+    items: list[str] = Field(default_factory=list)
     respaldo_local: bool = False
 
 

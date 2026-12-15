@@ -12,8 +12,16 @@ from app.infrastructure.fuentes.agro_tat import (
     ErrorFuenteTat,
     FuenteVentasTat,
     LineaTat,
+    limpiar_cache_tat,
 )
 from app.infrastructure.models.agro_tat import AgroTatCorrida, AgroTatVenta
+
+
+@pytest.fixture(autouse=True)
+def _sin_cache_tat():
+    limpiar_cache_tat()
+    yield
+    limpiar_cache_tat()
 
 
 def test_fuente_tat_envia_contrato_real_y_parsea_csv() -> None:
@@ -105,32 +113,34 @@ def test_fuente_tat_csv_completo_se_descarga_en_una_solicitud() -> None:
     assert llamadas[0].url.params["format"] == "csv"
 
 
-def test_fuente_tat_consulta_cada_dia_por_separado() -> None:
+def test_fuente_tat_pide_el_rango_completo_en_una_solicitud_y_lo_cachea() -> None:
     llamadas: list[httpx.Request] = []
     encabezado = ",".join(COLUMNAS_TAT)
 
     def responder(request: httpx.Request) -> httpx.Response:
         llamadas.append(request)
-        fecha = request.url.params["fecha_inicio"]
-        fila = f"{fecha},F-10,TAT,C-7,Cliente 7,S-1,Sucursal Norte,Calle 1,4,1250.50"
-        return httpx.Response(200, text=f"{encabezado}\n{fila}\n")
+        filas = [
+            f"2026-09-0{dia},F-1{dia},1331 - LOMO FINO,C-7,Cliente 7,S-1,Sucursal,Calle 1,4,1250.50"
+            for dia in (1, 2, 3)
+        ]
+        return httpx.Response(200, text="\n".join([encabezado, *filas]) + "\n")
 
     cliente = httpx.Client(transport=httpx.MockTransport(responder), base_url="https://test.local")
     fuente = FuenteVentasTat(
         ConfiguracionTat("https://test.local", SecretStr("secreto")), cliente=cliente
     )
 
-    filas = list(fuente.obtener_ventas(date(2026, 9, 1), date(2026, 9, 3)))
+    filas = fuente.obtener_ventas(date(2026, 9, 1), date(2026, 9, 3))
+    repetidas = fuente.obtener_ventas(date(2026, 9, 1), date(2026, 9, 3))
+    otro_rango = fuente.obtener_ventas(date(2026, 9, 1), date(2026, 9, 2))
 
     assert len(filas) == 3
+    assert repetidas is filas
+    assert len(otro_rango) == 3
     assert [
         (llamada.url.params["fecha_inicio"], llamada.url.params["fecha_fin"])
         for llamada in llamadas
-    ] == [
-        ("2026-09-01", "2026-09-01"),
-        ("2026-09-02", "2026-09-02"),
-        ("2026-09-03", "2026-09-03"),
-    ]
+    ] == [("2026-09-01", "2026-09-03"), ("2026-09-01", "2026-09-02")]
 
 
 def test_listar_tat_lee_fuente_directa_y_filtra_tipo_comercial(
@@ -194,6 +204,62 @@ def test_listar_tat_lee_fuente_directa_y_filtra_tipo_comercial(
     assert {fila["tipo_comercial"] for fila in filtradas.json()["filas"]} == {"TAT"}
     assert filtradas.json()["total_cantidad"] == "101.000"
     assert filtradas.json()["total_subtotal"] == "1010.00"
+
+
+def test_listar_tat_filtra_por_item_sin_mayusculas_ni_tildes(
+    cliente_http, admin, monkeypatch
+) -> None:
+    desde = date(2026, 9, 1)
+
+    def linea(documento: str, item: str, cantidad: str) -> LineaTat:
+        return LineaTat(
+            fecha_documento=desde,
+            nro_documento=documento,
+            tipo_comercial=item,
+            cliente_factura=None,
+            razon_social_cliente="Cliente",
+            codigo_sucursal=None,
+            descripcion_sucursal="Sucursal",
+            direccion_sucursal=None,
+            cantidad_inv=Decimal(cantidad),
+            valor_subtotal=Decimal("10.00"),
+        )
+
+    filas_fuente = [
+        linea("F-1", "1331 - LOMO FINO* SI - 71391", "2"),
+        linea("F-2", "1609 - MOLIDA ESPECIAL AL VACIO 1Kls", "3"),
+        linea("F-3", "2003 - CANAL DE CERDO", "5"),
+    ]
+
+    class FuentePrueba:
+        def obtener_ventas(self, inicio: date, fin: date) -> list[LineaTat]:
+            return filas_fuente
+
+        def cerrar(self) -> None:
+            pass
+
+    monkeypatch.setattr("app.application.services.agro_tat_service.FuenteVentasTat", FuentePrueba)
+    parametros = {"fecha_inicio": "2026-09-01", "fecha_fin": "2026-09-30"}
+
+    por_descripcion = cliente_http.get(
+        "/api/v1/agro/tat", params={**parametros, "item": "lomo fíno"}, headers=admin
+    )
+    assert por_descripcion.status_code == 200, por_descripcion.text
+    assert [fila["nro_documento"] for fila in por_descripcion.json()["filas"]] == ["F-1"]
+    assert por_descripcion.json()["total_cantidad"] == "2.000"
+    # La lista de ítems es la del rango completo, no la del filtro aplicado.
+    assert len(por_descripcion.json()["items"]) == 3
+
+    por_codigo = cliente_http.get(
+        "/api/v1/agro/tat", params={**parametros, "item": "2003"}, headers=admin
+    )
+    assert [fila["nro_documento"] for fila in por_codigo.json()["filas"]] == ["F-3"]
+
+    sin_coincidencia = cliente_http.get(
+        "/api/v1/agro/tat", params={**parametros, "item": "pollo"}, headers=admin
+    )
+    assert sin_coincidencia.json()["filas"] == []
+    assert sin_coincidencia.json()["total_subtotal"] == "0.00"
 
 
 def test_listar_tat_cae_a_datos_locales_si_siesa_falla(sesion) -> None:
