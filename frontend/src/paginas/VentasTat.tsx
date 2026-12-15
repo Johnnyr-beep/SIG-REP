@@ -194,7 +194,7 @@ export function VentasTat() {
               }
             />
           ) : (
-            <div className="tabla-envoltorio">
+            <div className="tabla-envoltorio tabla-envoltorio--alta">
               <table className="tabla tabla--compacta tabla--ventas-tat">
                 <thead>
                   <tr>
