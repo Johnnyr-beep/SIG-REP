@@ -157,10 +157,11 @@ variantes de `0006`, que la tabla `mapeo_categorias` resuelve tal cual),
 `CostoPromedio`, `CantidadInv` en kilos limpios, `UtilidadBruta` y
 `PorcRentabilidad`.
 
-Cuando `TotalNeto` y `UtilidadBruta` vienen, SIGREP calcula el costo como
-`TotalNeto - UtilidadBruta`, incluso si también llega `TotalCosto`. Si falta
-`UtilidadBruta`, usa `TotalCosto`; si faltan ambos, el costo se conserva como
-desconocido.
+Cuando llega `TotalCosto`, SIGREP lo toma tal cual. Si falta y viene
+`UtilidadBruta`, reconstruye el costo como `ValorSubtotal - UtilidadBruta`,
+que es la identidad que SIESA cumple fila a fila; nunca contra `TotalNeto`,
+porque ese importe ya incluye el IVA y en los ítems gravados sumaría el
+impuesto al costo. Si faltan ambos, el costo se conserva como desconocido.
 
 **No trae vendedor.** `vendedor-acumulada` sí entregaba `CodigoVendedor` y
 `NombreVendedor`. Hoy no se pierde nada —SIGREP no persiste todavía el vendedor

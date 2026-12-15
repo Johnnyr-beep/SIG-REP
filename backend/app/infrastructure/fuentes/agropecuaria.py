@@ -183,11 +183,15 @@ class LineaAgro:
     ingesta, igual que en carnes, y vive en
     `app/infrastructure/models/agro_vocabulario.py` con pruebas propias.
 
-    `total_costo` es opcional y los importes de venta no. Cuando llega
-    `UtilidadBruta`, el costo se calcula como `TotalNeto - UtilidadBruta`; si
-    falta, se usa `TotalCosto`. Si faltan ambos, queda `None` —«no se sabe»—,
-    nunca cero. Un agregado que contenga una sola línea sin costo publica el
-    margen como «—».
+    `total_costo` es opcional y los importes de venta no. Se toma `TotalCosto`
+    tal como lo entrega SIESA; si falta y llega `UtilidadBruta`, se reconstruye
+    como `ValorSubtotal - UtilidadBruta`, que es la identidad que SIESA cumple
+    fila a fila (`UtilidadBruta = ValorSubtotal - TotalCosto`). **Nunca contra
+    `TotalNeto`**: ese importe ya trae el IVA y, en los ítems gravados
+    (embutidos al 5 %, servicios al 19 %), restarle la utilidad sumaba el
+    impuesto al costo y pintaba márgenes negativos que SIESA no reporta. Si
+    faltan ambos, queda `None` —«no se sabe»—, nunca cero. Un agregado que
+    contenga una sola línea sin costo publica el margen como «—».
     """
 
     fecha: date
@@ -573,11 +577,11 @@ class FuenteVentaAgropecuaria:
                 return None
             valores[campo] = numero_decimal
 
-        if valores["utilidad_bruta"] is not None:
-            total_neto = valores["total_neto"]
+        if valores["total_costo"] is None and valores["utilidad_bruta"] is not None:
+            valor_subtotal = valores["valor_subtotal"]
             utilidad_bruta = valores["utilidad_bruta"]
-            if total_neto is not None:
-                valores["total_costo"] = total_neto - utilidad_bruta
+            if valor_subtotal is not None:
+                valores["total_costo"] = valor_subtotal - utilidad_bruta
 
         return valores
 

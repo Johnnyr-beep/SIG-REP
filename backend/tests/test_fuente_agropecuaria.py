@@ -41,12 +41,18 @@ def linea_agro(fila: dict[str, str]) -> Decimal | None:
     return linea.total_costo
 
 
-def test_reconstruye_costo_desde_total_neto_y_utilidad_bruta() -> None:
+def test_reconstruye_costo_desde_subtotal_y_utilidad_bruta_si_falta_total_costo() -> None:
     assert linea_agro(registro()) == Decimal("600.00")
 
 
-def test_utilidad_bruta_define_costo_aunque_total_costo_discrepe() -> None:
-    assert linea_agro(registro(totalcosto="100")) == Decimal("600.00")
+def test_total_costo_explicito_manda_sobre_utilidad_bruta() -> None:
+    assert linea_agro(registro(totalcosto="100")) == Decimal("100.00")
+
+
+def test_costo_reconstruido_no_incluye_el_iva_del_total_neto() -> None:
+    # Embutido gravado al 5 %: SIESA entrega UtilidadBruta = ValorSubtotal - TotalCosto,
+    # así que restarla de TotalNeto sumaría el impuesto (50) al costo.
+    assert linea_agro(registro(totalneto="1050")) == Decimal("600.00")
 
 
 def test_total_costo_explicito_se_usa_si_falta_utilidad_bruta() -> None:
