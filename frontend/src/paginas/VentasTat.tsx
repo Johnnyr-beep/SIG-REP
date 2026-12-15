@@ -161,13 +161,13 @@ export function VentasTat() {
             tono={costoParcial ? "aviso" : undefined}
           />
           <Indicador
-            etiqueta="Margen"
+            etiqueta="Utilidad"
             valor={datos ? dinero(datos.total_margen) : SIN_DATO}
             nota={datos?.costo_porcentaje ? `Costo ${porcentaje(datos.costo_porcentaje)} de la venta` : undefined}
             tono={margenNegativo ? "peligro" : undefined}
           />
           <Indicador
-            etiqueta="Margen %"
+            etiqueta="% utilidad"
             valor={datos ? porcentaje(datos.margen_porcentaje) : SIN_DATO}
             tono={margenNegativo ? "peligro" : undefined}
           />
@@ -211,8 +211,8 @@ export function VentasTat() {
                     </th>
                     <th className="numero">Costo total</th>
                     <th className="numero">Costo %</th>
-                    <th className="numero">Margen</th>
-                    <th className="numero">Margen %</th>
+                    <th className="numero">Utilidad</th>
+                    <th className="numero">% utilidad</th>
                   </tr>
                 </thead>
                 <tbody>
