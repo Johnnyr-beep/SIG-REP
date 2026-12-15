@@ -37,7 +37,10 @@ def test_listar_muestra_centros_sin_calendario_con_dias_por_defecto(
     resultado = AgroCalendarioService(sesion).listar("2026-08")
 
     assert [fila.centro for fila in resultado] == ["301", "302"]
-    assert [fila.dias_habiles for fila in resultado] == [Decimal("28"), Decimal("28")]
+    # Agosto 2026: 31 días, festivos 7 (viernes) y 17 (lunes, Asunción).
+    # Planta abre toda la semana: 31 − 2 = 29. Montería no abre domingos (5): 24.
+    assert [fila.dias_habiles for fila in resultado] == [Decimal("29"), Decimal("24")]
+    assert [fila.dias_habiles_sugeridos for fila in resultado] == [Decimal("29"), Decimal("24")]
     assert all(fila.derivado for fila in resultado)
     assert sesion.query(AgroDimension).count() == 2
     assert periodo.id is not None

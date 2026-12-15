@@ -105,7 +105,7 @@ export function CalendarioAgro() {
                     </th>
                     <th
                       scope="col"
-                      title="T — los días transcurridos hasta el corte."
+                      title="T — los días con venta hasta el corte, salvo que se fije a mano."
                     >
                       Días trabajados
                     </th>
@@ -187,6 +187,16 @@ function FilaCentro({
                 required
               />
             </label>
+            {fila.dias_habiles_sugeridos !== null && fila.dias_habiles_sugeridos !== habiles ? (
+              <button
+                type="button"
+                className="boton boton--sutil boton--pequeno"
+                onClick={() => setHabiles(fila.dias_habiles_sugeridos ?? habiles)}
+                title="Días del patrón del centro (Planta lunes a domingo, Montería lunes a sábado) menos festivos de Colombia."
+              >
+                Usar sugerido ({dias(fila.dias_habiles_sugeridos)})
+              </button>
+            ) : null}
             <label className="campo campo--estrecho">
               <span>Trabajados</span>
               <input
@@ -198,7 +208,7 @@ function FilaCentro({
                 value={trabajados}
                 onChange={(evento) => setTrabajados(evento.target.value)}
                 placeholder="derivado"
-                title="Vacío = lo deriva el sistema de la fecha de corte. Un número aquí manda sobre esa derivación."
+                title="Vacío = los días con venta del centro hasta el corte. Un número aquí manda sobre esa derivación."
               />
             </label>
             <button
@@ -227,11 +237,19 @@ function FilaCentro({
         {fila.nombre}
         <span className="tenue mono"> · {fila.centro}</span>
       </th>
-      <td className="numero">{dias(fila.dias_habiles)}</td>
+      <td className="numero">
+        {dias(fila.dias_habiles)}
+        {fila.dias_habiles_sugeridos !== null && fila.dias_habiles_sugeridos !== fila.dias_habiles ? (
+          <>
+            {" "}
+            <Distintivo tono="aviso">sugerido {dias(fila.dias_habiles_sugeridos)}</Distintivo>
+          </>
+        ) : null}
+      </td>
       <td className="numero">
         {dias(fila.dias_trabajados)}{" "}
         {fila.derivado ? (
-          <Distintivo tono="neutro">derivado del corte</Distintivo>
+          <Distintivo tono="neutro">días con venta al corte</Distintivo>
         ) : (
           <Distintivo tono="info">fijado a mano</Distintivo>
         )}

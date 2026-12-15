@@ -225,6 +225,11 @@ class CalendarioAgroSalida(EsquemaBase):
     #: `True` si los días trabajados los derivó el sistema de la fecha de corte;
     #: `False` si los escribió el usuario, cuya afirmación manda.
     derivado: bool = True
+    #: Lo que el sistema propone para el mes: días del patrón del centro (Planta
+    #: lunes a domingo, Montería lunes a sábado) menos festivos de Colombia. Es
+    #: lo que se usa cuando nadie ha capturado nada; si hay captura, se muestra
+    #: al lado para que una diferencia se vea.
+    dias_habiles_sugeridos: DecimalStr | None = None
 
 
 class CalendarioAgroEntrada(BaseModel):

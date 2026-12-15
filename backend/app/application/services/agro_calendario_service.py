@@ -23,10 +23,12 @@ ideal, el promedio diario y la proyección dependían de que alguien actualizara
 la captura cada día, y una captura olvidada en «4» a mitad de mes proyectaba
 un cierre del 168 % con pinta de cierto.
 
-**Un centro sin fila de calendario aparece con el supuesto de días hábiles por
-defecto.** El supuesto es visible en pantalla y no se persiste hasta que el
-usuario lo guarda. Así la ingesta puede poblar el catálogo y la pantalla puede
-parametrizarlo de inmediato sin crear filas silenciosamente.
+**Un centro sin fila de calendario aparece con los días hábiles sugeridos por
+su patrón** (`app.domain.calendario_agro`: Planta lunes a domingo, Montería
+lunes a sábado, sin festivos de Colombia). La sugerencia es visible en pantalla
+y no se persiste hasta que el usuario la guarda. Así la ingesta puede poblar el
+catálogo y la pantalla puede parametrizarlo de inmediato sin crear filas
+silenciosamente.
 """
 
 from __future__ import annotations
@@ -39,9 +41,9 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.application.services.periodos import fecha_corte_efectiva, obtener_o_crear_periodo
-from app.core.config import obtener_settings
 from app.core.errors import ErrorNoEncontrado
 from app.domain.calendario import derivar_dias_trabajados
+from app.domain.calendario_agro import dias_habiles_sugeridos
 from app.domain.indicadores import ideal
 from app.infrastructure.models.agro_dimensiones import AgroDimension
 from app.infrastructure.models.agro_presupuesto import AgroCalendario
@@ -151,14 +153,16 @@ class AgroCalendarioService:
         corte = fecha_corte_efectiva(periodo, hasta)
         dias = self.dias_por_centro(periodo, corte)
         con_venta = self.dias_con_venta(periodo, corte)
-        dias_por_defecto = obtener_settings().dias_habiles_por_defecto
 
         centros = self._centros()
         salida: list[CalendarioAgroSalida] = []
         for centro in sorted(centros.values(), key=lambda c: c.clave):
             datos = dias.get(centro.id)
+            sugeridos = dias_habiles_sugeridos(centro.clave, periodo.anio, periodo.mes)
             if datos is None:
-                dias_habiles = dias_por_defecto
+                # Sin captura, manda la sugerencia del patrón del centro: no es
+                # un número de nadie, pero sí es el del calendario real.
+                dias_habiles = sugeridos
                 dias_trabajados = self.derivar(
                     dias_habiles, periodo, corte, con_venta.get(centro.id)
                 )
@@ -176,6 +180,7 @@ class AgroCalendarioService:
                     ideal=ideal(dias_trabajados, dias_habiles),
                     fecha_corte=corte,
                     derivado=derivado,
+                    dias_habiles_sugeridos=sugeridos,
                 )
             )
         return salida
@@ -256,6 +261,7 @@ class AgroCalendarioService:
             ideal=ideal(efectivos, dias_habiles),
             fecha_corte=corte,
             derivado=dias_trabajados is None,
+            dias_habiles_sugeridos=dias_habiles_sugeridos(centro.clave, periodo.anio, periodo.mes),
         )
 
     # ── Interno ───────────────────────────────────────────────────────────────

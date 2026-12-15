@@ -838,7 +838,7 @@ estos cálculos suma las cuatro dimensiones alternativas de
 ```
 GET    /agro/calendario?periodo=2026-08[&hasta=]
        -> [{centro, nombre, dias_habiles, dias_trabajados, ideal,
-            fecha_corte, derivado}]
+            fecha_corte, derivado, dias_habiles_sugeridos}]
 PUT    /agro/calendario/{codigo_centro}?periodo=2026-08  (ANALISTA)
        {dias_habiles, dias_trabajados?}
 ```
@@ -847,10 +847,18 @@ La unidad de calendario de agropecuaria es el **centro de operación** —`301`
 Planta y `302` Montería—, no una zona: son dos y pueden abrir días distintos.
 **Los días admiten media jornada**, así que son decimales (`"27.5"`).
 
-`dias_trabajados: null` significa **derivado** de la fecha de corte; `derivado`
-dice cuál de los dos casos es. Un número escrito por un usuario es una afirmación
-sobre la realidad —«ese sábado no abrimos»— y manda sobre lo que el sistema
-calcularía solo.
+`dias_trabajados: null` significa **derivado**; `derivado` dice cuál de los dos
+casos es. En agro la derivación son los **días distintos con venta del centro
+hasta el corte** (sin impuesto ni obsequios), acotados a los hábiles; solo un
+mes sin venta cae a la proporción por días transcurridos. Un número escrito por
+un usuario es una afirmación sobre la realidad —«ese sábado no abrimos»— y
+manda sobre lo que el sistema calcularía solo.
+
+`dias_habiles_sugeridos` es lo que propone el sistema para el mes según el
+patrón del centro (`app/domain/calendario_agro.py`: Planta lunes a domingo,
+Montería lunes a sábado, menos festivos de Colombia por Ley Emiliani). Un
+centro sin fila de calendario se publica con ese valor como `dias_habiles`; si
+hay captura, la pantalla muestra la sugerencia al lado cuando difiere.
 
 ### Ingesta
 

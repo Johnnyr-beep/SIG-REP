@@ -866,6 +866,11 @@ export interface CalendarioAgro {
    * `false` si los escribió el usuario, cuya afirmación manda.
    */
   derivado: boolean;
+  /**
+   * Días hábiles que propone el sistema para el mes: patrón del centro (Planta
+   * lunes a domingo, Montería lunes a sábado) menos festivos de Colombia.
+   */
+  dias_habiles_sugeridos: string | null;
 }
 
 /** `dias_trabajados` nulo significa **derivado** de la fecha de corte. */
