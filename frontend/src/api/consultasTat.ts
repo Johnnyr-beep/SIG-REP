@@ -9,6 +9,8 @@ export interface FiltrosTat {
   tipo_comercial?: string;
   /** Código o parte de la descripción del ítem de factura. */
   item?: string;
+  /** Parte de la razón social, el NIT o la sucursal del cliente. */
+  cliente?: string;
   limit?: number;
   offset?: number;
 }

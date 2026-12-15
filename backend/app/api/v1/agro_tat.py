@@ -27,11 +27,17 @@ def listar(
         max_length=120,
         description="Ítem de factura: código o parte de la descripción, sin distinguir mayúsculas.",
     ),
+    cliente: str | None = Query(
+        default=None,
+        min_length=1,
+        max_length=120,
+        description="Cliente: parte de la razón social, el NIT o la sucursal.",
+    ),
     limit: int | None = Query(default=None, ge=1, le=5000),
     offset: int = Query(0, ge=0),
 ) -> AgroTatResumen:
     return AgroTatService(sesion).listar(
-        fecha_inicio, fecha_fin, tipo_comercial, limit, offset, item=item
+        fecha_inicio, fecha_fin, tipo_comercial, limit, offset, item=item, cliente=cliente
     )
 
 

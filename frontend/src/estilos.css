@@ -665,26 +665,36 @@ textarea {
   padding: var(--espacio-3) var(--espacio-4);
 }
 
-.ventas-tat__resumen {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(132px, 1fr));
-  gap: var(--espacio-2);
-  min-width: min(100%, 340px);
+.ventas-tat__indicadores {
+  margin-top: var(--espacio-4);
 }
 
-.ventas-tat__resumen .indicador {
-  min-width: 0;
-  padding: var(--espacio-2) var(--espacio-3);
+.ventas-tat__negativo {
+  color: var(--peligro);
+  font-weight: 600;
 }
 
-.ventas-tat__resumen .indicador__valor {
-  font-size: clamp(0.72rem, 8cqi, 1.15rem);
-  overflow-wrap: anywhere;
+.tabla--ventas-tat th,
+.tabla--ventas-tat td {
+  white-space: nowrap;
+}
+
+.tabla--ventas-tat td:nth-child(3),
+.tabla--ventas-tat td:nth-child(4) {
+  max-width: 180px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tabla--ventas-tat td:nth-child(5) {
+  max-width: 210px;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .filtros__campo--ancho {
-  flex: 1 1 280px;
-  min-width: 240px;
+  flex: 1 1 260px;
+  min-width: 220px;
 }
 
 .rejilla {

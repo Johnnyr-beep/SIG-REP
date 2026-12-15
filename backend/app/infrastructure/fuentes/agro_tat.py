@@ -29,6 +29,8 @@ COLUMNAS_TAT = (
     "cantidad_inv",
     "valor_subtotal",
 )
+#: Columna opcional con el centro de operación del documento.
+COL_CO_DOCTO = "fac_id_co_docto"
 
 
 class ErrorFuenteTat(ErrorSigrep):
@@ -51,6 +53,10 @@ class LineaTat:
     cantidad_inv: Decimal
     valor_subtotal: Decimal
     hora_documento: time | None = None
+    #: `fac_id_co_docto` del CSV: el centro de operación que emitió la factura
+    #: (`301` Planta, `302` Montería). El consecutivo `1FE-…` se repite entre
+    #: centros, así que sin él una línea no se puede atribuir a uno solo.
+    co_id: str | None = None
 
 
 _TTL_CACHE_SEG = 600.0
@@ -212,6 +218,7 @@ class FuenteVentasTat:
                                 direccion_sucursal=normalizar_texto(fila["direccion_sucursal"]),
                                 cantidad_inv=cantidad_inv,
                                 valor_subtotal=valor_subtotal,
+                                co_id=normalizar_texto(fila.get(COL_CO_DOCTO)),
                             )
                         except (KeyError, ValueError, TypeError) as exc:
                             raise ErrorFuenteTat(f"Fila TAT {numero} inválida: {exc}.") from exc

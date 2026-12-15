@@ -1014,8 +1014,9 @@ de código para ese eje. Está pedido a la API en `INTEGRACION-SIESA §4.5`.
 ### Ventas TAT — `/agro/tat`
 
 ```
-GET /agro/tat?fecha_inicio=2026-12-01&fecha_fin=2026-12-15[&item=lomo][&tipo_comercial=...][&limit=&offset=]
-  -> {filas, total_cantidad, total_subtotal, items, tipos_comerciales, respaldo_local}
+GET /agro/tat?fecha_inicio=2026-12-01&fecha_fin=2026-12-15[&item=lomo][&cliente=exito][&tipo_comercial=...][&limit=&offset=]
+  -> {filas, total_cantidad, total_subtotal, total_costo, total_margen, costo_porcentaje,
+      margen_porcentaje, lineas, lineas_con_costo, items, clientes, tipos_comerciales, respaldo_local}
 POST /agro/tat/ingesta  {fecha_inicio, fecha_fin}
 ```
 
@@ -1028,11 +1029,28 @@ Cada fila es una **línea de factura**: SIESA entrega el ítem en la columna que
 rotula `tipo_comercial`, en la forma `1331 - LOMO FINO* SI - 71391`. El filtro
 `item` busca por subcadena sobre esa columna, sin distinguir mayúsculas ni
 tildes, así que sirve el código (`1331`) o un trozo de la descripción (`lomo`);
-`tipo_comercial` sigue exigiendo coincidencia exacta. `items` lista los ítems
-distintos del rango **antes** de aplicar el filtro, para alimentar el selector;
-`tipos_comerciales` es la misma lista y se conserva por compatibilidad. Los
-totales corresponden a las filas filtradas, no a la página. Requiere
-`PERMISO_AGRO_CONSULTAR_TAT`.
+`cliente` busca igual sobre razón social, NIT y sucursal; `tipo_comercial`
+sigue exigiendo coincidencia exacta. `items` y `clientes` listan los valores
+distintos del rango **antes** de aplicar filtros, para alimentar los
+selectores; `tipos_comerciales` es la misma lista que `items` y se conserva
+por compatibilidad. Los totales corresponden a las filas filtradas, no a la
+página. Requiere `PERMISO_AGRO_CONSULTAR_TAT`.
+
+**Costo.** El CSV TAT no trae costo y la factura `1FE` no mueve inventario en
+SIESA (lo mueve la remisión), así que el t470 no se puede cruzar por documento.
+Cada línea se valora con el **costo promedio unitario que SIESA reportó para
+ese día, centro (`co_id`, de `fac_id_co_docto`) e ítem** en
+`/ventas/agropecuaria`, ya ingerido en `agro_venta_lineas` (costo / cantidad de
+la venta, sin impuesto ni obsequios), multiplicado por la cantidad de la línea:
+`costo_unitario`, `costo_total`, `margen`, `costo_porcentaje` y
+`margen_porcentaje` (fracciones a 4 decimales, sobre el subtotal), además de
+`precio_unitario = valor_subtotal / cantidad_inv`. Es el mismo costo con el que
+Costos y margen publica el margen, así que las dos pantallas cuadran. Si el día
+no está ingerido o SIESA no entregó costo, esas columnas van en `null`, nunca en
+cero; `lineas_con_costo` de `lineas` dice la cobertura y `total_costo` /
+`total_margen` suman solo las líneas con costo (sus porcentajes se calculan
+sobre la venta de esas mismas líneas). Una línea sin `co_id` usa el promedio
+de los centros.
 
 ---
 

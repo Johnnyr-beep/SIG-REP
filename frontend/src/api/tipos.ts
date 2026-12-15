@@ -158,15 +158,32 @@ export interface AgroTatVenta {
   direccion_sucursal: string | null;
   cantidad_inv: string;
   valor_subtotal: string;
+  co_id: string | null;
+  precio_unitario: string | null;
+  /** Costo promedio unitario SIESA del día, centro e ítem; `null` si no hay costo. */
+  costo_unitario: string | null;
+  costo_total: string | null;
+  margen: string | null;
+  costo_porcentaje: string | null;
+  margen_porcentaje: string | null;
 }
 
 export interface AgroTatResumen {
   filas: AgroTatVenta[];
   total_cantidad: string;
   total_subtotal: string;
+  /** Solo sobre las líneas con costo; `null` si ninguna lo tiene. */
+  total_costo: string | null;
+  total_margen: string | null;
+  costo_porcentaje: string | null;
+  margen_porcentaje: string | null;
+  lineas: number;
+  lineas_con_costo: number;
   tipos_comerciales: string[];
   /** Ítems de factura del rango (`1331 - LOMO FINO ...`), sin aplicar el filtro de ítem. */
   items: string[];
+  /** Razones sociales del rango, sin aplicar filtros. */
+  clientes: string[];
   respaldo_local: boolean;
 }
 

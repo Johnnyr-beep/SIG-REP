@@ -6,6 +6,7 @@ import pytest
 from pydantic import SecretStr
 
 from app.application.services.agro_tat_service import AgroTatService
+from app.application.services.periodos import obtener_o_crear_periodo
 from app.infrastructure.fuentes.agro_tat import (
     COLUMNAS_TAT,
     ConfiguracionTat,
@@ -14,7 +15,10 @@ from app.infrastructure.fuentes.agro_tat import (
     LineaTat,
     limpiar_cache_tat,
 )
+from app.infrastructure.models.agro_dimensiones import AgroDimension
 from app.infrastructure.models.agro_tat import AgroTatCorrida, AgroTatVenta
+from app.infrastructure.models.agro_venta import AgroVentaLinea
+from app.infrastructure.models.agro_vocabulario import TipoDimension
 
 
 @pytest.fixture(autouse=True)
@@ -260,6 +264,142 @@ def test_listar_tat_filtra_por_item_sin_mayusculas_ni_tildes(
     )
     assert sin_coincidencia.json()["filas"] == []
     assert sin_coincidencia.json()["total_subtotal"] == "0.00"
+
+
+def _dimension(sesion, tipo: TipoDimension, clave: str) -> AgroDimension:
+    miembro = AgroDimension(tipo=tipo.value, clave=clave, nombre=clave)
+    sesion.add(miembro)
+    sesion.flush()
+    return miembro
+
+
+def test_listar_tat_valora_a_costo_siesa_del_dia_centro_e_item_y_filtra_cliente(
+    cliente_http, admin, sesion, monkeypatch
+) -> None:
+    dia = date(2026, 9, 1)
+    periodo = obtener_o_crear_periodo(sesion, "2026-09")
+    dimensiones = {
+        tipo: _dimension(sesion, tipo, tipo.value.upper())
+        for tipo in TipoDimension
+        if tipo not in {TipoDimension.CENTRO_OPERACION, TipoDimension.ITEM}
+    }
+    planta = _dimension(sesion, TipoDimension.CENTRO_OPERACION, "301")
+    monteria = _dimension(sesion, TipoDimension.CENTRO_OPERACION, "302")
+    lomo = _dimension(sesion, TipoDimension.ITEM, "1331")
+    canal = _dimension(sesion, TipoDimension.ITEM, "2003")
+
+    def venta(centro: AgroDimension, item: AgroDimension, cantidad: str, costo: str | None):
+        sesion.add(
+            AgroVentaLinea(
+                periodo_id=periodo.id,
+                fecha=dia,
+                centro_id=centro.id,
+                tipo_item_id=dimensiones[TipoDimension.TIPO_ITEM].id,
+                especie_id=dimensiones[TipoDimension.ESPECIE].id,
+                tipo_comercial_id=dimensiones[TipoDimension.TIPO_COMERCIAL].id,
+                grupo_id=dimensiones[TipoDimension.GRUPO].id,
+                vendedor_id=dimensiones[TipoDimension.VENDEDOR].id,
+                cliente_id=dimensiones[TipoDimension.CLIENTE].id,
+                item_id=item.id,
+                valor_bruto=Decimal("1000"),
+                descuentos=Decimal("0"),
+                valor_subtotal=Decimal("1000"),
+                total_neto=Decimal("1000"),
+                total_costo=Decimal(costo) if costo is not None else None,
+                utilidad_bruta=None,
+                kilos_total=Decimal(cantidad),
+                cantidad_inv=Decimal(cantidad),
+                lineas_facturadas=1,
+            )
+        )
+
+    # Planta vendió 10 kg de lomo a 400/kg de costo; Montería, 5 kg a 500/kg.
+    venta(planta, lomo, "4", "1600")
+    venta(planta, lomo, "6", "2400")
+    venta(monteria, lomo, "5", "2500")
+    venta(planta, canal, "20", None)
+    sesion.flush()
+
+    def linea(documento: str, co: str | None, item: str, cliente: str, cantidad: str, sub: str):
+        return LineaTat(
+            fecha_documento=dia,
+            nro_documento=documento,
+            tipo_comercial=item,
+            cliente_factura="900123",
+            razon_social_cliente=cliente,
+            codigo_sucursal=None,
+            descripcion_sucursal="Sucursal Norte",
+            direccion_sucursal=None,
+            cantidad_inv=Decimal(cantidad),
+            valor_subtotal=Decimal(sub),
+            co_id=co,
+        )
+
+    filas_fuente = [
+        linea("1FE-1", "301", "1331 - LOMO FINO", "Almacenes Éxito", "2", "1200"),
+        linea("1FE-2", "302", "1331 - LOMO FINO", "Cotiche SAS", "1", "600"),
+        linea("1FE-3", None, "1331 - LOMO FINO", "Cotiche SAS", "3", "1800"),
+        linea("1FE-4", "301", "2003 - CANAL DE CERDO", "Cotiche SAS", "10", "5000"),
+    ]
+
+    class FuentePrueba:
+        def obtener_ventas(self, inicio: date, fin: date) -> list[LineaTat]:
+            return filas_fuente
+
+        def cerrar(self) -> None:
+            pass
+
+    monkeypatch.setattr("app.application.services.agro_tat_service.FuenteVentasTat", FuentePrueba)
+    parametros = {"fecha_inicio": "2026-09-01", "fecha_fin": "2026-09-01"}
+
+    respuesta = cliente_http.get("/api/v1/agro/tat", params=parametros, headers=admin)
+    assert respuesta.status_code == 200, respuesta.text
+    cuerpo = respuesta.json()
+    por_documento = {fila["nro_documento"]: fila for fila in cuerpo["filas"]}
+
+    # Planta: 400/kg × 2 kg; precio 600/kg; margen 400 = 33,33 %.
+    assert por_documento["1FE-1"]["costo_unitario"] == "400.00"
+    assert por_documento["1FE-1"]["costo_total"] == "800.00"
+    assert por_documento["1FE-1"]["precio_unitario"] == "600.00"
+    assert por_documento["1FE-1"]["margen"] == "400.00"
+    assert por_documento["1FE-1"]["costo_porcentaje"] == "0.6667"
+    assert por_documento["1FE-1"]["margen_porcentaje"] == "0.3333"
+    # Montería tiene su propio costo.
+    assert por_documento["1FE-2"]["costo_unitario"] == "500.00"
+    # Sin centro: promedio de los dos centros (6500 / 15).
+    assert por_documento["1FE-3"]["costo_unitario"] == "433.33"
+    # SIESA no entregó costo para la canal: nada se inventa.
+    assert por_documento["1FE-4"]["costo_total"] is None
+    assert por_documento["1FE-4"]["margen_porcentaje"] is None
+    assert por_documento["1FE-4"]["precio_unitario"] == "500.00"
+
+    assert cuerpo["lineas"] == 4
+    assert cuerpo["lineas_con_costo"] == 3
+    assert cuerpo["total_subtotal"] == "8600.00"
+    # Totales de costo solo sobre las líneas con costo: 800 + 500 + 1300 = 2600 de 3600.
+    assert cuerpo["total_costo"] == "2600.00"
+    assert cuerpo["total_margen"] == "1000.00"
+    assert cuerpo["margen_porcentaje"] == "0.2778"
+    assert cuerpo["clientes"] == ["Almacenes Éxito", "Cotiche SAS"]
+
+    por_cliente = cliente_http.get(
+        "/api/v1/agro/tat", params={**parametros, "cliente": "exito"}, headers=admin
+    )
+    assert [fila["nro_documento"] for fila in por_cliente.json()["filas"]] == ["1FE-1"]
+    assert por_cliente.json()["clientes"] == ["Almacenes Éxito", "Cotiche SAS"]
+
+    por_nit = cliente_http.get(
+        "/api/v1/agro/tat", params={**parametros, "cliente": "900123"}, headers=admin
+    )
+    assert len(por_nit.json()["filas"]) == 4
+
+    combinado = cliente_http.get(
+        "/api/v1/agro/tat",
+        params={**parametros, "cliente": "cotiche", "item": "canal"},
+        headers=admin,
+    )
+    assert [fila["nro_documento"] for fila in combinado.json()["filas"]] == ["1FE-4"]
+    assert combinado.json()["total_costo"] is None
 
 
 def test_listar_tat_cae_a_datos_locales_si_siesa_falla(sesion) -> None:
