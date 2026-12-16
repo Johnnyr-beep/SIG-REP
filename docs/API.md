@@ -1056,8 +1056,9 @@ de los centros.
 
 ```
 GET /agro/monteria?fecha_inicio=2026-12-01&fecha_fin=2026-12-15[&item=canal][&cliente=contreras][&limit=&offset=]
-  -> {filas, total_cantidad, total_kilos, total_unidades, total_valor, total_costo, total_margen,
-      costo_porcentaje, margen_porcentaje, lineas, lineas_con_costo, items, clientes, respaldo_local}
+  -> {filas, total_cantidad, total_kilos, total_unidades, total_subtotal, total_impuesto, total_neto,
+      total_costo, total_margen, costo_porcentaje, margen_porcentaje, lineas, lineas_con_costo,
+      items, clientes, respaldo_local}
 POST /agro/monteria/ingesta  {fecha_inicio, fecha_fin}
 ```
 
@@ -1089,17 +1090,23 @@ la misma regla con la que `KILOS_VENTA` los anula en el resto de la unidad.
 `total_kilos` suma solo los ítems en `KG`; `total_unidades`, la cantidad de los
 ítems en `UND`; `total_cantidad` suma ambos, como en TAT.
 
-**IVA.** `valor_neto` es el `Valor_neto` del CSV, que **incluye el IVA** del
-ítem (5 % en los procesados; cero en canal o tocino). El CSV no trae el
-subtotal, así que la venta de esta pantalla no es comparable al centavo con
-TAT ni con Costos y margen, que usan el subtotal sin impuesto; la pantalla lo
-rotula «Venta neta (con IVA)». Decisión del negocio del 16-dic-2026: dejarlo
-así antes que estimar el impuesto.
+**IVA.** El CSV solo trae `Valor_neto`, **con el IVA** del ítem (5 % en los
+procesados; cero en canal o tocino) y sin subtotal. La venta sin IVA se
+reconstruye con la relación subtotal/neto que SIESA reportó en
+`/ventas/agropecuaria` para ese día, centro e ítem —ya ingerida en
+`agro_venta_lineas`; es la tarifa del ítem: 102 500 / 107 625 en la butifarra
+6158, 1 en la canal—; si ese día no está ingerido, la del ítem en el rango; si
+no hay ninguna, se asume sin IVA. Cada fila publica `valor_neto` (con IVA),
+`valor_subtotal` (sin IVA) e `impuesto`; `precio_unitario`, `costo_porcentaje`
+y `margen_porcentaje` se calculan sobre `valor_subtotal`, la misma base de
+Ventas TAT y Costos y margen. `total_subtotal`, `total_impuesto` y
+`total_neto` resumen las filas filtradas. Decisión del negocio del
+16-dic-2026: el precio y la venta se leen sin IVA.
 
 **Costo.** El mismo criterio que TAT: cada línea se valora con el costo
 promedio unitario que SIESA reportó para ese día, el centro `302` y el ítem en
 `/ventas/agropecuaria`, ya ingerido en `agro_venta_lineas`, multiplicado por
-`cantidad`; `precio_unitario = valor_neto / cantidad`. Sin día ingerido o sin
+`cantidad`; `precio_unitario = valor_subtotal / cantidad`. Sin día ingerido o sin
 costo de SIESA, las columnas van en `null`, y `total_costo` / `total_margen`
 suman solo las líneas con costo. No hay promedio entre centros: aquí el centro
 siempre se conoce. En varios procesados por unidad (6158, 6314, 6312, 6305…)

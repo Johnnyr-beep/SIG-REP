@@ -703,6 +703,10 @@ textarea {
   text-transform: uppercase;
 }
 
+.tabla--ventas-monteria .ventas-monteria__iva {
+  color: var(--texto-suave);
+}
+
 /* Líneas donde SIESA reporta un costo igual o mayor que la venta. */
 .tabla--ventas-monteria tbody tr.ventas-monteria__fila-costo-alto td {
   background: color-mix(in srgb, var(--aviso) 10%, transparent);

@@ -27,11 +27,17 @@ class AgroMonteriaVentaSalida(EsquemaBase):
     #: Kilos de la línea. **`None` en los ítems por unidad**: ahí SIESA pone un
     #: peso nominal por unidad (6 × 225 g) que no es un kilo pesado.
     peso_kilo: DecimalStr | None
-    #: `Valor_neto` del CSV: **incluye el IVA** del ítem (5 % en procesados),
-    #: a diferencia del subtotal que usa Ventas TAT.
+    #: `Valor_neto` del CSV: **incluye el IVA** del ítem (5 % en procesados).
     valor_neto: DecimalStr
+    #: Venta **sin IVA**: `valor_neto` descontado con la relación subtotal/neto
+    #: que SIESA reportó en `/ventas/agropecuaria` para ese día, centro e ítem
+    #: (o para el ítem en el rango). Si no hay referencia, igual a `valor_neto`.
+    #: Es la medida comparable con Ventas TAT y Costos y margen.
+    valor_subtotal: DecimalStr
+    #: `valor_neto - valor_subtotal`.
+    impuesto: DecimalStr
     tipo_documento: str | None
-    #: `valor_neto / cantidad`; `None` si la cantidad es cero.
+    #: `valor_subtotal / cantidad`; `None` si la cantidad es cero.
     precio_unitario: DecimalStr | None = None
     #: Costo promedio unitario del movimiento según SIESA para ese día, el
     #: centro 302 y el ítem, tomado de `agro_venta_lineas` (costo / cantidad).
@@ -53,7 +59,11 @@ class AgroMonteriaResumen(EsquemaBase):
     total_kilos: DecimalStr
     #: Unidades vendidas: `cantidad` de las filas de ítems en `UND`.
     total_unidades: DecimalStr = Field(default=Decimal(0))
-    total_valor: DecimalStr
+    #: Venta sin IVA de las filas filtradas; es la base de costo y margen.
+    total_subtotal: DecimalStr
+    total_impuesto: DecimalStr
+    #: Venta con IVA (`Valor_neto` del CSV), para conciliar con la factura.
+    total_neto: DecimalStr
     #: Suma de costo y margen de las filas filtradas **que tienen costo**;
     #: `lineas_con_costo` de `lineas` dice cuánto cubren. `None` si ninguna.
     total_costo: DecimalStr | None = None

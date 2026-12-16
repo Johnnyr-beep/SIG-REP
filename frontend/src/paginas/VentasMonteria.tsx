@@ -61,7 +61,10 @@ function FilaVenta({ fila }: { fila: AgroMonteriaVenta }) {
         {fila.peso_kilo === null ? SIN_DATO : numero(fila.peso_kilo, 2)}
       </td>
       <td className="numero">{dinero(fila.precio_unitario)}</td>
-      <td className="numero">{dinero(fila.valor_neto)}</td>
+      <td className="numero">{dinero(fila.valor_subtotal)}</td>
+      <td className="numero ventas-monteria__iva" title={`Con IVA: ${dinero(fila.valor_neto)}`}>
+        {Number(fila.impuesto) === 0 ? SIN_DATO : dinero(fila.impuesto)}
+      </td>
       <td className="numero">{dinero(fila.costo_unitario)}</td>
       <td className="numero" title={costoAlto ? "SIESA reporta un costo igual o mayor que la venta" : undefined}>
         {dinero(fila.costo_total)}
@@ -121,7 +124,7 @@ export function VentasMonteria() {
     <div className="pila">
       <Tarjeta
         titulo="Ventas Montería"
-        descripcion="Facturación del centro 302 Montería por cliente e ítem, valorada al costo promedio SIESA del día. La venta es el valor neto de la factura, con IVA."
+        descripcion="Facturación del centro 302 Montería por cliente e ítem, sin IVA y valorada al costo promedio SIESA del día."
       >
         <form
           className="filtros filtros--en-tarjeta"
@@ -179,7 +182,12 @@ export function VentasMonteria() {
 
         <div className="rejilla rejilla--indicadores ventas-tat__indicadores" aria-live="polite">
           <Indicador etiqueta="Cantidad total" valor={datos ? numero(datos.total_cantidad, 2) : SIN_DATO} nota={notaCantidad} />
-          <Indicador etiqueta="Venta neta (con IVA)" valor={datos ? dinero(datos.total_valor) : SIN_DATO} tono="exito" />
+          <Indicador
+            etiqueta="Venta sin IVA"
+            valor={datos ? dinero(datos.total_subtotal) : SIN_DATO}
+            nota={datos && Number(datos.total_impuesto) !== 0 ? `IVA ${dinero(datos.total_impuesto)} · con IVA ${dinero(datos.total_neto)}` : undefined}
+            tono="exito"
+          />
           <Indicador
             etiqueta="Costo total"
             valor={datos ? dinero(datos.total_costo) : SIN_DATO}
@@ -235,8 +243,9 @@ export function VentasMonteria() {
                     <th>Ítem</th>
                     <th className="numero" title="En kilos o en unidades, según cómo venda el negocio cada ítem (Parametrización → Ítems por unidad)">Cantidad</th>
                     <th className="numero" title="Solo ítems vendidos por kilo; los ítems por unidad no suman kilos">Kilos</th>
-                    <th className="numero">Precio unit.</th>
-                    <th className="numero" title="Valor neto de la factura según SIESA, con IVA">Venta neta (con IVA)</th>
+                    <th className="numero" title="Venta sin IVA dividida por la cantidad">Precio unit.</th>
+                    <th className="numero" title="Valor de la factura descontado el IVA del ítem, según la tarifa que SIESA reportó ese día">Venta sin IVA</th>
+                    <th className="numero" title="IVA del ítem; «—» cuando no grava">IVA</th>
                     <th className="numero" title="Costo promedio unitario del movimiento, según SIESA para el día, el centro 302 y el ítem">
                       Costo unit.
                     </th>
@@ -257,7 +266,8 @@ export function VentasMonteria() {
                     <th className="numero" title="Kilos y unidades sumados; el detalle va en la tarjeta de arriba">{numero(datos.total_cantidad, 2)}</th>
                     <th className="numero">{numero(datos.total_kilos, 2)}</th>
                     <th />
-                    <th className="numero">{dinero(datos.total_valor)}</th>
+                    <th className="numero">{dinero(datos.total_subtotal)}</th>
+                    <th className="numero ventas-monteria__iva">{Number(datos.total_impuesto) === 0 ? SIN_DATO : dinero(datos.total_impuesto)}</th>
                     <th />
                     <th className="numero">{dinero(datos.total_costo)}</th>
                     <th className="numero">{porcentaje(datos.costo_porcentaje)}</th>

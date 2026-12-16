@@ -223,7 +223,9 @@ def test_listar_monteria_valora_al_costo_del_centro_302_y_filtra(
     assert cuerpo["lineas_con_costo"] == 1
     assert cuerpo["total_cantidad"] == "13.000"
     assert cuerpo["total_kilos"] == "13.000"
-    assert cuerpo["total_valor"] == "6500.00"
+    assert cuerpo["total_subtotal"] == "6500.00"
+    assert cuerpo["total_neto"] == "6500.00"
+    assert cuerpo["total_impuesto"] == "0.00"
     assert cuerpo["total_costo"] == "1000.00"
     assert cuerpo["total_margen"] == "200.00"
     assert cuerpo["items"] == ["1331 - LOMO FINO", "2003 - CANAL DE CERDO", "SERVICIO"]
@@ -251,7 +253,7 @@ def test_listar_monteria_valora_al_costo_del_centro_302_y_filtra(
         "/api/v1/agro/monteria", params={**parametros, "limit": 1, "offset": 1}, headers=admin
     )
     assert [fila["nro_documento"] for fila in paginado.json()["filas"]] == ["302-1FE-2"]
-    assert paginado.json()["total_valor"] == "6500.00"
+    assert paginado.json()["total_subtotal"] == "6500.00"
 
 
 def test_listar_monteria_trata_los_items_por_unidad_sin_kilos_nominales(
@@ -302,6 +304,98 @@ def test_listar_monteria_trata_los_items_por_unidad_sin_kilos_nominales(
     assert cuerpo["total_unidades"] == "6.000"
 
 
+def test_listar_monteria_descuenta_el_iva_con_la_relacion_subtotal_neto_de_siesa(
+    cliente_http, admin, sesion, monkeypatch
+) -> None:
+    """La butifarra real: 25 und, subtotal 102 500, neto 107 625 (IVA 5 %), costo 102 500."""
+    dia = date(2026, 12, 1)
+    periodo = obtener_o_crear_periodo(sesion, "2026-12")
+    dimensiones = {
+        tipo: _dimension(sesion, tipo, tipo.value.upper())
+        for tipo in TipoDimension
+        if tipo not in {TipoDimension.CENTRO_OPERACION, TipoDimension.ITEM}
+    }
+    monteria = _dimension(sesion, TipoDimension.CENTRO_OPERACION, "302")
+    butifarra = _dimension(sesion, TipoDimension.ITEM, "6158")
+    sesion.add(
+        AgroVentaLinea(
+            periodo_id=periodo.id,
+            fecha=dia,
+            centro_id=monteria.id,
+            tipo_item_id=dimensiones[TipoDimension.TIPO_ITEM].id,
+            especie_id=dimensiones[TipoDimension.ESPECIE].id,
+            tipo_comercial_id=dimensiones[TipoDimension.TIPO_COMERCIAL].id,
+            grupo_id=dimensiones[TipoDimension.GRUPO].id,
+            vendedor_id=dimensiones[TipoDimension.VENDEDOR].id,
+            cliente_id=dimensiones[TipoDimension.CLIENTE].id,
+            item_id=butifarra.id,
+            valor_bruto=Decimal("102500"),
+            descuentos=Decimal("0"),
+            valor_subtotal=Decimal("102500"),
+            total_neto=Decimal("107625"),
+            total_costo=Decimal("102500"),
+            utilidad_bruta=Decimal("0"),
+            kilos_total=Decimal("5.625"),
+            cantidad_inv=Decimal("25"),
+            lineas_facturadas=5,
+        )
+    )
+    sesion.flush()
+
+    filas_fuente = [
+        _linea("302-1FE-13377", "6158", "BUTIFARRA SABANERA", "ARRIETA", "6", "25830", dia=dia),
+        # El día 2 no está ingerido: se usa la tarifa del ítem en el rango.
+        _linea(
+            "302-1FE-13400",
+            "6158",
+            "BUTIFARRA SABANERA",
+            "ARRIETA",
+            "4",
+            "17220",
+            dia=date(2026, 12, 2),
+        ),
+        # Sin referencia en la venta ingerida: se asume sin IVA.
+        _linea("302-1FE-13401", "2003", "CANAL DE CERDO", "CONTRERAS", "10", "94000", dia=dia),
+    ]
+    monkeypatch.setattr(
+        "app.application.services.agro_monteria_service.FuenteVentasMonteria",
+        lambda: _FuentePrueba(filas_fuente),
+    )
+
+    respuesta = cliente_http.get(
+        "/api/v1/agro/monteria",
+        params={"fecha_inicio": "2026-12-01", "fecha_fin": "2026-12-02"},
+        headers=admin,
+    )
+    assert respuesta.status_code == 200, respuesta.text
+    cuerpo = respuesta.json()
+    por_documento = {fila["nro_documento"]: fila for fila in cuerpo["filas"]}
+
+    con_iva = por_documento["302-1FE-13377"]
+    assert con_iva["valor_neto"] == "25830"
+    assert con_iva["valor_subtotal"] == "24600.00"
+    assert con_iva["impuesto"] == "1230.00"
+    assert con_iva["precio_unitario"] == "4100.00"
+    # Costo SIESA 4 100/und sobre la venta sin IVA: utilidad cero, no 4,8 %.
+    assert con_iva["costo_unitario"] == "4100.00"
+    assert con_iva["margen"] == "0.00"
+    assert con_iva["costo_porcentaje"] == "1.0000"
+
+    sin_dia = por_documento["302-1FE-13400"]
+    assert sin_dia["valor_subtotal"] == "16400.00"
+    assert sin_dia["costo_unitario"] is None
+
+    sin_referencia = por_documento["302-1FE-13401"]
+    assert sin_referencia["valor_subtotal"] == "94000.00"
+    assert sin_referencia["impuesto"] == "0.00"
+
+    assert cuerpo["total_neto"] == "137050.00"
+    assert cuerpo["total_subtotal"] == "135000.00"
+    assert cuerpo["total_impuesto"] == "2050.00"
+    assert cuerpo["total_costo"] == "24600.00"
+    assert cuerpo["total_margen"] == "0.00"
+
+
 def test_listar_monteria_cae_a_datos_locales_si_siesa_falla(sesion) -> None:
     corrida = AgroMonteriaCorrida(desde=date(2026, 9, 1), hasta=date(2026, 9, 1))
     sesion.add(corrida)
@@ -338,7 +432,8 @@ def test_listar_monteria_cae_a_datos_locales_si_siesa_falla(sesion) -> None:
     assert resultado.filas[0].item == "2003 - CANAL DE CERDO"
     assert resultado.total_cantidad == Decimal("3.000")
     assert resultado.total_kilos == Decimal("0.000")
-    assert resultado.total_valor == Decimal("450.25")
+    assert resultado.total_subtotal == Decimal("450.25")
+    assert resultado.total_neto == Decimal("450.25")
     assert resultado.respaldo_local is True
 
     with pytest.raises(ErrorFuenteMonteria):

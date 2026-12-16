@@ -211,7 +211,11 @@ export interface AgroMonteriaVenta {
   peso_kilo: string | null;
   /** `Valor_neto` del CSV, que incluye el IVA del ítem. */
   valor_neto: string;
+  /** Venta sin IVA, descontada con la tarifa que SIESA reportó para el ítem. */
+  valor_subtotal: string;
+  impuesto: string;
   tipo_documento: string | null;
+  /** `valor_subtotal / cantidad`. */
   precio_unitario: string | null;
   /** Costo promedio unitario SIESA del día, el centro 302 y el ítem; `null` si no hay costo. */
   costo_unitario: string | null;
@@ -228,7 +232,11 @@ export interface AgroMonteriaResumen {
   total_kilos: string;
   /** Unidades vendidas: solo ítems en UND. */
   total_unidades: string;
-  total_valor: string;
+  /** Venta sin IVA; base de costo y margen. */
+  total_subtotal: string;
+  total_impuesto: string;
+  /** Venta con IVA, tal como la factura. */
+  total_neto: string;
   /** Solo sobre las líneas con costo; `null` si ninguna lo tiene. */
   total_costo: string | null;
   total_margen: string | null;

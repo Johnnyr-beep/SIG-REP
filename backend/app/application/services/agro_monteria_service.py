@@ -13,8 +13,8 @@ from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
 
-from sqlalchemy import delete, select
-from sqlalchemy.orm import Session
+from sqlalchemy import delete, func, select
+from sqlalchemy.orm import Session, aliased
 
 from app.application.services.agro_tat_service import (
     CostosAcumulados,
@@ -31,6 +31,7 @@ from app.infrastructure.fuentes.agro_monteria import (
 )
 from app.infrastructure.models.agro_dimensiones import AgroDimension
 from app.infrastructure.models.agro_monteria import AgroMonteriaCorrida, AgroMonteriaVenta
+from app.infrastructure.models.agro_venta import AgroVentaLinea, solo_venta
 from app.infrastructure.models.agro_vocabulario import TipoDimension, normalizar_clave
 from app.schemas.agro_monteria import (
     AgroMonteriaIngestaSalida,
@@ -39,8 +40,13 @@ from app.schemas.agro_monteria import (
 )
 
 CERO = Decimal(0)
+UNO = Decimal(1)
 CENTAVO = Decimal("0.01")
 MILESIMA = Decimal("0.001")
+
+#: `(fecha, centro, ítem)` → (subtotal sin IVA, total neto con IVA) de la venta
+#: ingerida; la clave `(None, None, ítem)` agrega el ítem en todo el rango.
+FactoresSinIva = dict[tuple[date | None, str | None, str], tuple[Decimal, Decimal]]
 
 
 @dataclass(slots=True)
@@ -48,11 +54,19 @@ class _Acumulado:
     cantidad: Decimal = CERO
     kilos: Decimal = CERO
     unidades: Decimal = CERO
-    valor: Decimal = CERO
+    subtotal: Decimal = CERO
+    neto: Decimal = CERO
     costo: Decimal = CERO
-    valor_con_costo: Decimal = CERO
+    subtotal_con_costo: Decimal = CERO
     lineas: int = 0
     lineas_con_costo: int = 0
+
+
+@dataclass(frozen=True, slots=True)
+class _Referencias:
+    costos: CostosAcumulados
+    factores: FactoresSinIva
+    por_unidad: frozenset[str]
 
 
 class AgroMonteriaService:
@@ -87,6 +101,14 @@ class AgroMonteriaService:
         por unidad) salen con `unidad_medida = "UND"` y sin kilos: el
         `Peso_kilo` del CSV es nominal (6 × 225 g), no pesado, igual que
         `KILOS_VENTA` lo anula en el resto de la unidad.
+
+        **IVA.** El CSV solo trae `Valor_neto`, con impuesto. La venta sin IVA
+        se obtiene multiplicándolo por la relación subtotal/neto que SIESA
+        reportó en `/ventas/agropecuaria` para ese día, centro e ítem (es la
+        tarifa del ítem: 102 500 / 107 625 en la butifarra, 1 en la canal); si
+        ese día no está ingerido, la del ítem en el rango; si nada, se asume sin
+        IVA. Precio unitario, costo % y margen se calculan sobre esa venta sin
+        IVA, que es la misma base de Ventas TAT y Costos y margen.
         """
         origen_propio = fuente is None
         origen = fuente or FuenteVentasMonteria()
@@ -110,8 +132,11 @@ class AgroMonteriaService:
             if origen_propio:
                 origen.cerrar()
 
-        costos = costos_unitarios_por_dia(self.sesion, desde, hasta)
-        por_unidad = self._items_por_unidad()
+        referencias = _Referencias(
+            costos=costos_unitarios_por_dia(self.sesion, desde, hasta),
+            factores=self._factores_sin_iva(desde, hasta),
+            por_unidad=self._items_por_unidad(),
+        )
 
         for fila in registros:
             nombre_item = fila.item
@@ -124,17 +149,19 @@ class AgroMonteriaService:
             if not _coincide(busqueda_cliente, fila.cliente, fila.nit_cliente):
                 continue
 
-            salida = self._valorar(fila, costos, por_unidad)
+            salida = self._valorar(fila, referencias)
+            subtotal = Decimal(salida.valor_subtotal)
             acumulado.cantidad += fila.cantidad
             if salida.unidad_medida == "UND":
                 acumulado.unidades += fila.cantidad
             else:
                 acumulado.kilos += fila.peso_kilo or CERO
-            acumulado.valor += fila.valor_neto
+            acumulado.subtotal += subtotal
+            acumulado.neto += fila.valor_neto
             acumulado.lineas += 1
             if salida.costo_total is not None:
                 acumulado.costo += salida.costo_total
-                acumulado.valor_con_costo += fila.valor_neto
+                acumulado.subtotal_con_costo += subtotal
                 acumulado.lineas_con_costo += 1
             dentro_de_pagina = indice_filtrado >= offset and (
                 limite is None or indice_filtrado < offset + limite
@@ -144,19 +171,21 @@ class AgroMonteriaService:
             indice_filtrado += 1
 
         con_costo = acumulado.lineas_con_costo > 0
-        total_margen = acumulado.valor_con_costo - acumulado.costo if con_costo else None
+        total_margen = acumulado.subtotal_con_costo - acumulado.costo if con_costo else None
         return AgroMonteriaResumen(
             filas=filas,
             total_cantidad=acumulado.cantidad.quantize(MILESIMA),
             total_kilos=acumulado.kilos.quantize(MILESIMA),
             total_unidades=acumulado.unidades.quantize(MILESIMA),
-            total_valor=acumulado.valor.quantize(CENTAVO),
+            total_subtotal=acumulado.subtotal.quantize(CENTAVO),
+            total_impuesto=(acumulado.neto - acumulado.subtotal).quantize(CENTAVO),
+            total_neto=acumulado.neto.quantize(CENTAVO),
             total_costo=acumulado.costo.quantize(CENTAVO) if con_costo else None,
             total_margen=total_margen.quantize(CENTAVO) if total_margen is not None else None,
-            costo_porcentaje=_porcentaje(acumulado.costo, acumulado.valor_con_costo)
+            costo_porcentaje=_porcentaje(acumulado.costo, acumulado.subtotal_con_costo)
             if con_costo
             else None,
-            margen_porcentaje=_porcentaje(total_margen, acumulado.valor_con_costo)
+            margen_porcentaje=_porcentaje(total_margen, acumulado.subtotal_con_costo)
             if total_margen is not None
             else None,
             lineas=acumulado.lineas,
@@ -177,14 +206,55 @@ class AgroMonteriaService:
             )
         )
 
+    def _factores_sin_iva(self, desde: date, hasta: date) -> FactoresSinIva:
+        """Subtotal y total neto de la venta ingerida, por `(fecha, centro, ítem)`
+        y agregados por ítem en el rango (clave `(None, None, ítem)`)."""
+        centro = aliased(AgroDimension)
+        producto = aliased(AgroDimension)
+        consulta = (
+            select(
+                AgroVentaLinea.fecha,
+                centro.clave,
+                producto.clave,
+                func.sum(AgroVentaLinea.valor_subtotal),
+                func.sum(AgroVentaLinea.total_neto),
+            )
+            .join(centro, centro.id == AgroVentaLinea.centro_id)
+            .join(producto, producto.id == AgroVentaLinea.item_id)
+            .where(AgroVentaLinea.fecha.between(desde, hasta), solo_venta())
+            .group_by(AgroVentaLinea.fecha, centro.clave, producto.clave)
+        )
+        factores: FactoresSinIva = {}
+        for fecha, clave_centro, clave_item, subtotal, neto in self.sesion.execute(consulta):
+            subtotal_d = Decimal(subtotal)
+            neto_d = Decimal(neto)
+            factores[(fecha, clave_centro, clave_item)] = (subtotal_d, neto_d)
+            previo = factores.get((None, None, clave_item), (CERO, CERO))
+            factores[(None, None, clave_item)] = (previo[0] + subtotal_d, previo[1] + neto_d)
+        return factores
+
     @staticmethod
-    def _valorar(
-        fila: LineaMonteria, costos: CostosAcumulados, por_unidad: frozenset[str]
-    ) -> AgroMonteriaVentaSalida:
+    def _factor_sin_iva(
+        factores: FactoresSinIva, fecha: date, centro: str, referencia: str | None
+    ) -> Decimal:
+        """Cuánto del neto es venta sin IVA; `1` si no hay con qué saberlo."""
+        if referencia is None:
+            return UNO
+        for clave in ((fecha, centro, referencia), (None, None, referencia)):
+            par = factores.get(clave)
+            if par is not None and par[1] > 0 and par[0] > 0:
+                return par[0] / par[1]
+        return UNO
+
+    @classmethod
+    def _valorar(cls, fila: LineaMonteria, refs: _Referencias) -> AgroMonteriaVentaSalida:
         referencia = (
             normalizar_clave(TipoDimension.ITEM, fila.referencia) if fila.referencia else None
         )
-        en_unidades = referencia is not None and referencia in por_unidad
+        centro = normalizar_clave(TipoDimension.CENTRO_OPERACION, fila.co_id or CENTRO_MONTERIA)
+        en_unidades = referencia is not None and referencia in refs.por_unidad
+        factor = cls._factor_sin_iva(refs.factores, fila.fecha_documento, centro, referencia)
+        subtotal = (fila.valor_neto * factor).quantize(CENTAVO)
         salida = AgroMonteriaVentaSalida(
             fecha_documento=fila.fecha_documento,
             nro_documento=fila.nro_documento,
@@ -198,23 +268,24 @@ class AgroMonteriaService:
             cantidad=fila.cantidad,
             peso_kilo=None if en_unidades else fila.peso_kilo,
             valor_neto=fila.valor_neto,
+            valor_subtotal=subtotal,
+            impuesto=(fila.valor_neto - subtotal).quantize(CENTAVO),
             tipo_documento=fila.tipo_documento,
         )
         if fila.cantidad != 0:
-            salida.precio_unitario = (fila.valor_neto / fila.cantidad).quantize(CENTAVO)
+            salida.precio_unitario = (subtotal / fila.cantidad).quantize(CENTAVO)
         if referencia is None:
             return salida
-        centro = normalizar_clave(TipoDimension.CENTRO_OPERACION, fila.co_id or CENTRO_MONTERIA)
-        acumulado = costos.get((fila.fecha_documento, centro, referencia))
+        acumulado = refs.costos.get((fila.fecha_documento, centro, referencia))
         if acumulado is None or acumulado[1] == 0:
             return salida
         costo_unitario = acumulado[0] / acumulado[1]
         costo_total = costo_unitario * fila.cantidad
         salida.costo_unitario = costo_unitario.quantize(CENTAVO)
         salida.costo_total = costo_total.quantize(CENTAVO)
-        salida.margen = (fila.valor_neto - costo_total).quantize(CENTAVO)
-        salida.costo_porcentaje = _porcentaje(costo_total, fila.valor_neto)
-        salida.margen_porcentaje = _porcentaje(fila.valor_neto - costo_total, fila.valor_neto)
+        salida.margen = (subtotal - costo_total).quantize(CENTAVO)
+        salida.costo_porcentaje = _porcentaje(costo_total, subtotal)
+        salida.margen_porcentaje = _porcentaje(subtotal - costo_total, subtotal)
         return salida
 
     def _leer_local(self, desde: date, hasta: date) -> list[LineaMonteria]:
