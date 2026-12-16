@@ -257,6 +257,23 @@ def test_mes_atipico_se_anota_y_la_perdida_se_describe_con_su_signo() -> None:
     assert any("La pérdida se reduce 50,0 %" in m for m in r.diagnostico.motivos)
 
 
+def test_indicadores_locales_negativos_no_alertan_y_se_anotan() -> None:
+    r = _servicio(date(2026, 4, 20)).generar("202603")
+    assert "liquidez" in {a.tipo for a in r.alertas}
+
+    negativo = InteligenciaFinancieraService(
+        hoy=date(2026, 4, 20),
+        lector_serie=_serie_2026,
+        lector_cxc=lambda f: (),
+        lector_cxp=lambda f: (),
+        lector_indicadores=lambda p: (D("-3.4"), D("-0.92")),
+        companias={3: "Agro"},
+    ).generar("202603")
+    assert negativo.salud.liquidez_corriente == D("-3.40")
+    assert {"liquidez", "endeudamiento"}.isdisjoint({a.tipo for a in negativo.alertas})
+    assert any("signo negativo" in n for n in negativo.notas)
+
+
 def test_sin_movimientos_publica_sin_datos() -> None:
     r = InteligenciaFinancieraService(
         hoy=date(2026, 4, 1),

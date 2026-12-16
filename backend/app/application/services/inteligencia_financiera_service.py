@@ -542,6 +542,14 @@ class InteligenciaFinancieraService:
                 liquidez, endeudamiento = indicadores
                 salud.liquidez_corriente = redondear_no_nulo(liquidez, 2) if liquidez else None
                 salud.endeudamiento = _pct(endeudamiento)
+                if (liquidez is not None and liquidez < 0) or (
+                    endeudamiento is not None and endeudamiento < 0
+                ):
+                    notas.append(
+                        f"Liquidez o endeudamiento del libro mayor local ({periodo_local}) con "
+                        "signo negativo: la clasificación corriente/no corriente está pendiente "
+                        "de validar con contabilidad; se publican sin generar alertas."
+                    )
         except Exception as exc:
             logger.warning("ig_financiera_indicadores_fallidos", error=str(exc))
             notas.append(
@@ -720,9 +728,11 @@ class InteligenciaFinancieraService:
                         ),
                     )
                 )
+        # Un cociente negativo no es un indicador: es una clasificación de
+        # cuentas pendiente de validar. Se publica, pero no alerta.
         if (
             salud.liquidez_corriente is not None
-            and Decimal(salud.liquidez_corriente) < LIQUIDEZ_MINIMA
+            and CERO < Decimal(salud.liquidez_corriente) < LIQUIDEZ_MINIMA
         ):
             alertas.append(
                 AlertaFinanciera(
