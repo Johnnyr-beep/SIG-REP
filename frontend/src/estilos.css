@@ -8232,8 +8232,8 @@ textarea.campo__control {
 }
 
 /* ── Dashboard gerencial agro · Cumplimiento por línea de negocio ───────────
-   La tabla ejecutiva de gerencia en tarjetas: una por línea, los totales con
-   borde de éxito y el gran total de la compañía como franja de cierre. */
+   La tabla ejecutiva de gerencia en vivo: una fila por línea, los totales
+   sombreados en verde y el gran total de la compañía como cierre. */
 .lineas__chips {
   display: flex;
   flex-wrap: wrap;
@@ -8255,136 +8255,61 @@ textarea.campo__control {
   color: var(--info);
 }
 
-.lineas__rejilla {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: var(--espacio-3);
-  margin-top: var(--espacio-2);
+.lineas__aviso {
+  margin: var(--espacio-3) var(--espacio-4) 0;
 }
 
-@media (max-width: 1100px) {
-  .lineas__rejilla {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-
-@media (max-width: 720px) {
-  .lineas__rejilla {
-    grid-template-columns: 1fr;
-  }
-}
-
-.lineas__tarjeta {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  gap: var(--espacio-2);
-  padding: var(--espacio-3) var(--espacio-4);
-  border: 1px solid var(--borde);
-  border-radius: var(--radio);
-  background: var(--superficie);
-}
-
-.lineas__tarjeta--total {
-  border-color: color-mix(in srgb, var(--exito) 35%, var(--borde));
-  background: linear-gradient(180deg, color-mix(in srgb, var(--exito) 5%, var(--superficie)), var(--superficie));
-}
-
-.lineas__tarjeta--total::before {
-  content: "";
-  position: absolute;
-  left: 0;
-  top: var(--espacio-3);
-  bottom: var(--espacio-3);
-  width: 4px;
-  border-radius: 0 4px 4px 0;
-  background: var(--exito);
-}
-
-.lineas__tarjeta--ancha {
-  grid-column: span 2;
-}
-
-@media (max-width: 720px) {
-  .lineas__tarjeta--ancha {
-    grid-column: span 1;
-  }
-}
-
-.lineas__tarjeta--gran {
-  grid-column: 1 / -1;
-  display: grid;
-  grid-template-columns: 1.3fr 1fr 1fr 1.4fr 1.2fr;
-  gap: var(--espacio-4);
-  align-items: center;
-  border: 0;
-  color: #ffffff;
-  background: linear-gradient(135deg, #0f3d2e, #166534);
-}
-
-@media (max-width: 1100px) {
-  .lineas__tarjeta--gran {
-    grid-template-columns: 1fr 1fr;
-  }
-}
-
-.lineas__enc {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
-  gap: var(--espacio-2);
-}
-
-.lineas__nombre {
-  margin: 0;
-  font-size: 0.95rem;
-  font-weight: 800;
-  color: inherit;
-}
-
-.lineas__que {
-  margin: 0.15rem 0 0;
-  font-size: 0.76rem;
-  line-height: 1.3;
-  color: var(--texto-suave);
-}
-
-.lineas__tarjeta--gran .lineas__que,
-.lineas__tarjeta--gran .lineas__k {
-  color: rgb(255 255 255 / 78%);
-}
-
-.lineas__cifras {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: var(--espacio-1) var(--espacio-4);
-  margin: 0;
-}
-
-.lineas__cifras--tres {
-  grid-template-columns: 1fr 1fr 1fr;
-}
-
-.lineas__cifras dt,
-.lineas__k {
-  font-size: 0.68rem;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
-  color: var(--texto-suave);
-}
-
-.lineas__cifras dd,
-.lineas__v {
-  margin: 0;
-  font-size: 0.95rem;
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
+.tabla--lineas th,
+.tabla--lineas td {
   white-space: nowrap;
+  vertical-align: middle;
 }
 
-.lineas__tarjeta--gran .lineas__v {
-  display: block;
-  font-size: 1.1rem;
+.tabla--lineas .lineas__nombre {
+  font-weight: 700;
+  color: var(--texto);
+  text-transform: none;
+  letter-spacing: normal;
+  font-size: 0.86rem;
+}
+
+.tabla--lineas .lineas__que {
+  white-space: normal;
+  max-width: 420px;
+  color: var(--texto-suave);
+  font-size: 0.78rem;
+  line-height: 1.3;
+}
+
+.tabla--lineas .lineas__fila--total th,
+.tabla--lineas .lineas__fila--total td {
+  background: color-mix(in srgb, var(--exito) 6%, var(--superficie));
+  border-top: 1px solid color-mix(in srgb, var(--exito) 30%, var(--borde));
+  border-bottom: 1px solid color-mix(in srgb, var(--exito) 30%, var(--borde));
+  font-weight: 700;
+}
+
+.tabla--lineas .lineas__fila--total .lineas__que {
+  color: var(--texto);
+}
+
+.tabla--lineas .lineas__fila--gran th,
+.tabla--lineas .lineas__fila--gran td {
+  background: color-mix(in srgb, var(--exito) 12%, var(--superficie));
+  font-weight: 800;
+}
+
+.tabla--lineas .lineas__celda-cumpl {
+  min-width: 170px;
+}
+
+.tabla--lineas .lineas__enlace {
+  text-align: right;
+  font-size: 0.8rem;
+}
+
+.tabla--lineas .lineas__enlace a {
+  font-weight: 600;
 }
 
 .lineas__semaforo {
@@ -8393,19 +8318,11 @@ textarea.campo__control {
   gap: 0.35rem;
   padding: 0.2rem 0.6rem;
   border-radius: 999px;
-  font-size: 0.76rem;
+  font-size: 0.78rem;
   font-weight: 700;
   white-space: nowrap;
   background: var(--superficie-2);
   color: var(--texto-suave);
-}
-
-.lineas__semaforo::before {
-  content: "";
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: currentColor;
 }
 
 .lineas__semaforo--en_meta {
@@ -8423,23 +8340,17 @@ textarea.campo__control {
   color: var(--peligro);
 }
 
-.lineas__tarjeta--gran .lineas__semaforo {
-  background: rgb(255 255 255 / 16%);
-  color: #ffffff;
-  vertical-align: middle;
-  margin-left: 0.4rem;
-}
-
 .lineas__cumpl {
   display: flex;
   align-items: center;
+  justify-content: flex-end;
   gap: var(--espacio-2);
 }
 
 .lineas__pista {
   position: relative;
-  flex: 1;
-  height: 8px;
+  width: 96px;
+  height: 7px;
   border-radius: 999px;
   background: var(--gris-200);
   overflow: hidden;
@@ -8456,7 +8367,7 @@ textarea.campo__control {
   position: absolute;
   top: -3px;
   width: 2px;
-  height: 14px;
+  height: 13px;
   background: var(--gris-700);
 }
 
@@ -8465,10 +8376,9 @@ textarea.campo__control {
 .lineas__cumpl--atrasado .lineas__pista i { background: var(--peligro); }
 
 .lineas__pct {
-  min-width: 3rem;
+  min-width: 2.6rem;
   text-align: right;
-  font-size: 1rem;
-  font-weight: 800;
+  font-weight: 700;
   font-variant-numeric: tabular-nums;
 }
 
@@ -8476,47 +8386,13 @@ textarea.campo__control {
 .lineas__cumpl--en_riesgo .lineas__pct { color: var(--aviso); }
 .lineas__cumpl--atrasado .lineas__pct { color: var(--peligro); }
 
-.lineas__tarjeta--gran .lineas__pista {
-  background: rgb(255 255 255 / 22%);
-}
-
-.lineas__tarjeta--gran .lineas__pista i {
-  background: #86efac;
-}
-
-.lineas__tarjeta--gran .lineas__pista b {
-  background: #ffffff;
-}
-
-.lineas__tarjeta--gran .lineas__pct {
-  color: #ffffff;
-}
-
-.lineas__pie {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: var(--espacio-2);
-  padding-top: var(--espacio-2);
-  border-top: 1px dashed var(--borde);
-  font-size: 0.78rem;
-  color: var(--texto-suave);
-}
-
-.lineas__pie b {
-  color: var(--texto);
-}
-
-.lineas__pie a {
-  font-weight: 600;
-  white-space: nowrap;
-}
-
 .lineas__leyenda {
   display: flex;
   flex-wrap: wrap;
   gap: var(--espacio-4);
-  margin: var(--espacio-3) 0 0;
+  margin: 0;
+  padding: var(--espacio-3) var(--espacio-4);
+  border-top: 1px dashed var(--borde);
   font-size: 0.76rem;
   color: var(--texto-suave);
 }
