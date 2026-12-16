@@ -195,6 +195,55 @@ def test_cache_del_anio_evita_una_segunda_peticion() -> None:
     assert primera == segunda
 
 
+def test_renovar_descarga_aunque_la_cache_siga_vigente() -> None:
+    """El precalentador pide `renovar=True`: vuelve a la red y reemplaza la
+    entrada, de modo que la caché nunca llegue a vencer entre ciclos."""
+    limpiar_cache_en_vivo()
+    respuestas = iter(["-100.00", "-250.00"])
+
+    def _responder(peticion: httpx.Request) -> httpx.Response:
+        cuerpo = csv_estado_financiero(fila_mensual("4135010101", {1: next(respuestas)}))
+        return httpx.Response(200, text=cuerpo, request=peticion)
+
+    cliente = httpx.Client(transport=httpx.MockTransport(_responder))
+    try:
+        _filas_del_anio(3, 2026, _configuracion(), cliente, usar_cache=True)
+        renovada = _filas_del_anio(
+            3, 2026, _configuracion(), cliente, usar_cache=True, renovar=True
+        )
+        cacheada = _filas_del_anio(3, 2026, _configuracion(), cliente, usar_cache=True)
+    finally:
+        cliente.close()
+        limpiar_cache_en_vivo()
+
+    assert renovada[0].valores[0] == Decimal("250.00")
+    assert cacheada == renovada
+
+
+def test_saldos_anuales_entregan_los_doce_meses_de_una_pasada() -> None:
+    from app.infrastructure.fuentes.financiero_siesa import saldos_por_clase_anual_en_vivo
+
+    cuerpo = csv_estado_financiero(
+        fila_mensual("4135010101", {1: "-100.00", 3: "-300.00"}),
+        fila_mensual("6135010101", {1: "60.00"}),
+    )
+    cliente = _cliente(cuerpo)
+    try:
+        meses = saldos_por_clase_anual_en_vivo(
+            3, 2026, configuracion=_configuracion(), cliente=cliente
+        )
+    finally:
+        cliente.close()
+
+    assert len(meses) == 12
+    assert meses[0] == {
+        ClaseCuenta.INGRESO: Decimal("100.00"),
+        ClaseCuenta.COSTO_VENTA: Decimal("60.00"),
+    }
+    assert meses[2] == {ClaseCuenta.INGRESO: Decimal("300.00")}
+    assert meses[1] == {}
+
+
 def test_detalle_cuentas_en_vivo_no_suma_por_tercero_ni_centro() -> None:
     """Dos filas de la misma cuenta pero distinto tercero deben verse por
 

@@ -39,9 +39,10 @@ logger = obtener_logger(__name__)
 #: importa: este módulo no debe depender de la capa de API para arrancar.
 CIAS_EN_VIVO: tuple[int, ...] = (3, 4, 6, 7, 8)
 
-#: Menos que el TTL de la caché (10 minutos): si se recalienta a los mismos
-#: 10 minutos exactos, una carrera entre el vencimiento y este bucle deja una
-#: ventana en la que la caché ya expiró y nadie la ha vuelto a llenar.
+#: Menos que el TTL de la caché (10 minutos): cada pasada **renueva** la
+#: entrada aunque siga vigente (`renovar=True`), así nunca llega a vencer entre
+#: ciclos y la Inteligencia gerencial financiera, que lee las cinco compañías
+#: de una vez, encuentra siempre la caché tibia.
 INTERVALO_MINUTOS = 8
 
 
@@ -52,7 +53,9 @@ async def _precalentar_una_vez() -> None:
     anio = datetime.now(UTC).year
     for cia in CIAS_EN_VIVO:
         try:
-            filas = await asyncio.to_thread(_filas_del_anio, cia, anio, configuracion, None)
+            filas = await asyncio.to_thread(
+                _filas_del_anio, cia, anio, configuracion, None, renovar=True
+            )
         except Exception:
             logger.exception("financiero_en_vivo_precalentamiento_fallo", cia=cia, anio=anio)
             continue

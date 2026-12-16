@@ -218,15 +218,23 @@ def _filas_del_anio(
     cliente: httpx.Client | None,
     *,
     usar_cache: bool = True,
+    renovar: bool = False,
 ) -> list[FilaAnualEnVivo]:
+    """Las filas del año, de la caché si está vigente.
+
+    `renovar=True` (el precalentador) descarga aunque la caché esté vigente y
+    la reemplaza: sin esto, una pasada que encontraba la entrada viva la
+    devolvía sin tocarla, la entrada vencía a los diez minutos y la siguiente
+    persona pagaba la descarga completa hasta el ciclo siguiente.
+    """
     clave = (cia, anio)
-    if usar_cache:
+    if usar_cache and not renovar:
         entrada = _cache.get(clave)
         if entrada is not None and time.monotonic() - entrada[0] < _TTL_CACHE_SEG:
             return entrada[1]
 
     with _bloqueo_de(clave) if usar_cache else _NULO:
-        if usar_cache:
+        if usar_cache and not renovar:
             entrada = _cache.get(clave)
             if entrada is not None and time.monotonic() - entrada[0] < _TTL_CACHE_SEG:
                 return entrada[1]
