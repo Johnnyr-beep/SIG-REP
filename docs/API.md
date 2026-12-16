@@ -1056,8 +1056,8 @@ de los centros.
 
 ```
 GET /agro/monteria?fecha_inicio=2026-12-01&fecha_fin=2026-12-15[&item=canal][&cliente=contreras][&limit=&offset=]
-  -> {filas, total_cantidad, total_kilos, total_valor, total_costo, total_margen, costo_porcentaje,
-      margen_porcentaje, lineas, lineas_con_costo, items, clientes, respaldo_local}
+  -> {filas, total_cantidad, total_kilos, total_unidades, total_valor, total_costo, total_margen,
+      costo_porcentaje, margen_porcentaje, lineas, lineas_con_costo, items, clientes, respaldo_local}
 POST /agro/monteria/ingesta  {fecha_inicio, fecha_fin}
 ```
 
@@ -1073,12 +1073,28 @@ con ellas y `respaldo_local=true`.
 
 Cada fila es una **línea de factura** con `nit_cliente`, `cliente`,
 `referencia` (código del ítem, `2003`), `descripcion_item`, `item`
-(`2003 - CANAL DE CERDO`, la misma forma que en TAT), `cantidad`, `peso_kilo`,
-`valor_neto` y `tipo_documento`. El filtro `item` busca por subcadena sobre
-`item`, sin distinguir mayúsculas ni tildes; `cliente`, sobre nombre y NIT.
-`items` y `clientes` listan los valores distintos del rango **antes** de
-aplicar filtros. Los totales corresponden a las filas filtradas, no a la
-página. Requiere `PERMISO_AGRO_CONSULTAR_VENTAS_MONTERIA`.
+(`2003 - CANAL DE CERDO`, la misma forma que en TAT), `unidad_medida`,
+`cantidad`, `peso_kilo`, `valor_neto` y `tipo_documento`. El filtro `item`
+busca por subcadena sobre `item`, sin distinguir mayúsculas ni tildes;
+`cliente`, sobre nombre y NIT. `items` y `clientes` listan los valores
+distintos del rango **antes** de aplicar filtros. Los totales corresponden a
+las filas filtradas, no a la página. Requiere
+`PERMISO_AGRO_CONSULTAR_VENTAS_MONTERIA`.
+
+**Ítems por unidad.** Los ítems que el negocio marcó en Parametrización →
+Ítems por unidad (`agro_dimensiones.vendido_por_unidad`) salen con
+`unidad_medida = "UND"` y `peso_kilo = null`: el `Peso_kilo` del CSV es el
+nominal que SIESA asigna por unidad (6 × 225 g = 1,35 kg), no un kilo pesado,
+la misma regla con la que `KILOS_VENTA` los anula en el resto de la unidad.
+`total_kilos` suma solo los ítems en `KG`; `total_unidades`, la cantidad de los
+ítems en `UND`; `total_cantidad` suma ambos, como en TAT.
+
+**IVA.** `valor_neto` es el `Valor_neto` del CSV, que **incluye el IVA** del
+ítem (5 % en los procesados; cero en canal o tocino). El CSV no trae el
+subtotal, así que la venta de esta pantalla no es comparable al centavo con
+TAT ni con Costos y margen, que usan el subtotal sin impuesto; la pantalla lo
+rotula «Venta neta (con IVA)». Decisión del negocio del 16-dic-2026: dejarlo
+así antes que estimar el impuesto.
 
 **Costo.** El mismo criterio que TAT: cada línea se valora con el costo
 promedio unitario que SIESA reportó para ese día, el centro `302` y el ítem en
@@ -1086,7 +1102,11 @@ promedio unitario que SIESA reportó para ese día, el centro `302` y el ítem e
 `cantidad`; `precio_unitario = valor_neto / cantidad`. Sin día ingerido o sin
 costo de SIESA, las columnas van en `null`, y `total_costo` / `total_margen`
 suman solo las líneas con costo. No hay promedio entre centros: aquí el centro
-siempre se conoce.
+siempre se conoce. En varios procesados por unidad (6158, 6314, 6312, 6305…)
+SIESA reporta un `TotalCosto` **igual a la venta**; se publica tal cual —es el
+mismo costo de Costos y margen— y la pantalla resalta las líneas con costo ≥
+venta. Decisión del negocio del 16-dic-2026: no sustituirlo por el costo de
+inventario.
 
 ---
 

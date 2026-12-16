@@ -15,9 +15,10 @@ import { dinero, fechaHoy, numero, porcentaje } from "@/utilidades/formato";
 
 const SIN_DATO = "—";
 
+/** Rojo cuando la utilidad es negativa **o cero**: costo igual o mayor que la venta. */
 function claseMargen(valor: string | null): string {
   if (valor === null) return "";
-  return Number(valor) < 0 ? "ventas-tat__negativo" : "";
+  return Number(valor) <= 0 ? "ventas-tat__negativo" : "";
 }
 
 function Indicador({
@@ -44,19 +45,27 @@ function FilaVenta({ fila }: { fila: AgroMonteriaVenta }) {
   const nit = fila.nit_cliente ?? SIN_DATO;
   const cliente = fila.cliente ?? SIN_DATO;
   const item = fila.item ?? SIN_DATO;
+  const porUnidad = fila.unidad_medida === "UND";
+  const costoAlto = fila.margen !== null && Number(fila.margen) <= 0;
   return (
-    <tr>
+    <tr className={costoAlto ? "ventas-monteria__fila-costo-alto" : undefined}>
       <td>{fila.fecha_documento}</td>
       <td className="mono">{fila.nro_documento}</td>
       <td className="mono" title={nit}>{nit}</td>
       <td title={cliente}>{cliente}</td>
       <td title={item}>{item}</td>
-      <td className="numero">{numero(fila.cantidad, 2)}</td>
-      <td className="numero">{fila.peso_kilo === null ? SIN_DATO : numero(fila.peso_kilo, 2)}</td>
+      <td className="numero" title={porUnidad ? "Ítem vendido por unidad" : "Ítem vendido por kilo"}>
+        {numero(fila.cantidad, 2)} <small className="ventas-monteria__unidad">{porUnidad ? "und" : "kg"}</small>
+      </td>
+      <td className="numero" title={porUnidad ? "Sin kilos: el peso que SIESA asigna a este ítem es nominal, no pesado" : undefined}>
+        {fila.peso_kilo === null ? SIN_DATO : numero(fila.peso_kilo, 2)}
+      </td>
       <td className="numero">{dinero(fila.precio_unitario)}</td>
       <td className="numero">{dinero(fila.valor_neto)}</td>
       <td className="numero">{dinero(fila.costo_unitario)}</td>
-      <td className="numero">{dinero(fila.costo_total)}</td>
+      <td className="numero" title={costoAlto ? "SIESA reporta un costo igual o mayor que la venta" : undefined}>
+        {dinero(fila.costo_total)}
+      </td>
       <td className="numero">{porcentaje(fila.costo_porcentaje)}</td>
       <td className={`numero ${claseMargen(fila.margen)}`}>{dinero(fila.margen)}</td>
       <td className={`numero ${claseMargen(fila.margen_porcentaje)}`}>{porcentaje(fila.margen_porcentaje)}</td>
@@ -98,12 +107,21 @@ export function VentasMonteria() {
         : undefined
     : undefined;
   const margenNegativo = datos?.total_margen !== null && datos?.total_margen !== undefined && Number(datos.total_margen) < 0;
+  const lineasCostoAlto = datos ? datos.filas.filter((fila) => fila.margen !== null && Number(fila.margen) <= 0).length : 0;
+  const notaCantidad = datos
+    ? [
+        Number(datos.total_kilos) > 0 ? `${numero(datos.total_kilos, 2)} kg pesados` : null,
+        Number(datos.total_unidades) > 0 ? `${numero(datos.total_unidades, 0)} und` : null,
+      ]
+        .filter(Boolean)
+        .join(" · ") || undefined
+    : undefined;
 
   return (
     <div className="pila">
       <Tarjeta
         titulo="Ventas Montería"
-        descripcion="Facturación del centro 302 Montería por cliente e ítem, valorada al costo promedio SIESA del día."
+        descripcion="Facturación del centro 302 Montería por cliente e ítem, valorada al costo promedio SIESA del día. La venta es el valor neto de la factura, con IVA."
       >
         <form
           className="filtros filtros--en-tarjeta"
@@ -160,8 +178,8 @@ export function VentasMonteria() {
         </form>
 
         <div className="rejilla rejilla--indicadores ventas-tat__indicadores" aria-live="polite">
-          <Indicador etiqueta="Cantidad total" valor={datos ? numero(datos.total_cantidad, 2) : SIN_DATO} nota={datos ? `${numero(datos.total_kilos, 2)} kg` : undefined} />
-          <Indicador etiqueta="Venta neta" valor={datos ? dinero(datos.total_valor) : SIN_DATO} tono="exito" />
+          <Indicador etiqueta="Cantidad total" valor={datos ? numero(datos.total_cantidad, 2) : SIN_DATO} nota={notaCantidad} />
+          <Indicador etiqueta="Venta neta (con IVA)" valor={datos ? dinero(datos.total_valor) : SIN_DATO} tono="exito" />
           <Indicador
             etiqueta="Costo total"
             valor={datos ? dinero(datos.total_costo) : SIN_DATO}
@@ -177,7 +195,8 @@ export function VentasMonteria() {
           <Indicador
             etiqueta="% utilidad"
             valor={datos ? porcentaje(datos.margen_porcentaje) : SIN_DATO}
-            tono={margenNegativo ? "peligro" : undefined}
+            nota={lineasCostoAlto > 0 ? `${numero(lineasCostoAlto)} líneas con costo ≥ venta` : undefined}
+            tono={margenNegativo ? "peligro" : lineasCostoAlto > 0 ? "aviso" : undefined}
           />
         </div>
       </Tarjeta>
@@ -214,10 +233,10 @@ export function VentasMonteria() {
                     <th>NIT</th>
                     <th>Cliente</th>
                     <th>Ítem</th>
-                    <th className="numero">Cantidad</th>
-                    <th className="numero">Kilos</th>
+                    <th className="numero" title="En kilos o en unidades, según cómo venda el negocio cada ítem (Parametrización → Ítems por unidad)">Cantidad</th>
+                    <th className="numero" title="Solo ítems vendidos por kilo; los ítems por unidad no suman kilos">Kilos</th>
                     <th className="numero">Precio unit.</th>
-                    <th className="numero">Venta neta</th>
+                    <th className="numero" title="Valor neto de la factura según SIESA, con IVA">Venta neta (con IVA)</th>
                     <th className="numero" title="Costo promedio unitario del movimiento, según SIESA para el día, el centro 302 y el ítem">
                       Costo unit.
                     </th>
@@ -235,7 +254,7 @@ export function VentasMonteria() {
                 <tfoot>
                   <tr>
                     <th colSpan={5}>Total</th>
-                    <th className="numero">{numero(datos.total_cantidad, 2)}</th>
+                    <th className="numero" title="Kilos y unidades sumados; el detalle va en la tarjeta de arriba">{numero(datos.total_cantidad, 2)}</th>
                     <th className="numero">{numero(datos.total_kilos, 2)}</th>
                     <th />
                     <th className="numero">{dinero(datos.total_valor)}</th>

@@ -697,6 +697,17 @@ textarea {
   max-width: 120px;
 }
 
+.ventas-monteria__unidad {
+  color: var(--texto-suave);
+  font-size: 0.72em;
+  text-transform: uppercase;
+}
+
+/* Líneas donde SIESA reporta un costo igual o mayor que la venta. */
+.tabla--ventas-monteria tbody tr.ventas-monteria__fila-costo-alto td {
+  background: color-mix(in srgb, var(--aviso) 10%, transparent);
+}
+
 .filtros__campo--ancho {
   flex: 1 1 260px;
   min-width: 220px;

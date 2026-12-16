@@ -29,6 +29,7 @@ from app.infrastructure.fuentes.agro_monteria import (
     FuenteVentasMonteria,
     LineaMonteria,
 )
+from app.infrastructure.models.agro_dimensiones import AgroDimension
 from app.infrastructure.models.agro_monteria import AgroMonteriaCorrida, AgroMonteriaVenta
 from app.infrastructure.models.agro_vocabulario import TipoDimension, normalizar_clave
 from app.schemas.agro_monteria import (
@@ -46,6 +47,7 @@ MILESIMA = Decimal("0.001")
 class _Acumulado:
     cantidad: Decimal = CERO
     kilos: Decimal = CERO
+    unidades: Decimal = CERO
     valor: Decimal = CERO
     costo: Decimal = CERO
     valor_con_costo: Decimal = CERO
@@ -80,6 +82,11 @@ class AgroMonteriaService:
         centro 302 y el ítem en `/ventas/agropecuaria`, ya ingerido en
         `agro_venta_lineas`. Si el día no está ingerido o SIESA no entregó
         costo, las columnas van en `None`, nunca en cero.
+
+        Los ítems que el negocio marcó **por unidad** (Parametrización → Ítems
+        por unidad) salen con `unidad_medida = "UND"` y sin kilos: el
+        `Peso_kilo` del CSV es nominal (6 × 225 g), no pesado, igual que
+        `KILOS_VENTA` lo anula en el resto de la unidad.
         """
         origen_propio = fuente is None
         origen = fuente or FuenteVentasMonteria()
@@ -104,6 +111,7 @@ class AgroMonteriaService:
                 origen.cerrar()
 
         costos = costos_unitarios_por_dia(self.sesion, desde, hasta)
+        por_unidad = self._items_por_unidad()
 
         for fila in registros:
             nombre_item = fila.item
@@ -116,9 +124,12 @@ class AgroMonteriaService:
             if not _coincide(busqueda_cliente, fila.cliente, fila.nit_cliente):
                 continue
 
-            salida = self._valorar(fila, costos)
+            salida = self._valorar(fila, costos, por_unidad)
             acumulado.cantidad += fila.cantidad
-            acumulado.kilos += fila.peso_kilo or CERO
+            if salida.unidad_medida == "UND":
+                acumulado.unidades += fila.cantidad
+            else:
+                acumulado.kilos += fila.peso_kilo or CERO
             acumulado.valor += fila.valor_neto
             acumulado.lineas += 1
             if salida.costo_total is not None:
@@ -138,6 +149,7 @@ class AgroMonteriaService:
             filas=filas,
             total_cantidad=acumulado.cantidad.quantize(MILESIMA),
             total_kilos=acumulado.kilos.quantize(MILESIMA),
+            total_unidades=acumulado.unidades.quantize(MILESIMA),
             total_valor=acumulado.valor.quantize(CENTAVO),
             total_costo=acumulado.costo.quantize(CENTAVO) if con_costo else None,
             total_margen=total_margen.quantize(CENTAVO) if total_margen is not None else None,
@@ -154,8 +166,25 @@ class AgroMonteriaService:
             respaldo_local=respaldo_local,
         )
 
+    def _items_por_unidad(self) -> frozenset[str]:
+        """Claves de los ítems que el negocio vende por unidad."""
+        return frozenset(
+            self.sesion.scalars(
+                select(AgroDimension.clave).where(
+                    AgroDimension.tipo == TipoDimension.ITEM.value,
+                    AgroDimension.vendido_por_unidad.is_(True),
+                )
+            )
+        )
+
     @staticmethod
-    def _valorar(fila: LineaMonteria, costos: CostosAcumulados) -> AgroMonteriaVentaSalida:
+    def _valorar(
+        fila: LineaMonteria, costos: CostosAcumulados, por_unidad: frozenset[str]
+    ) -> AgroMonteriaVentaSalida:
+        referencia = (
+            normalizar_clave(TipoDimension.ITEM, fila.referencia) if fila.referencia else None
+        )
+        en_unidades = referencia is not None and referencia in por_unidad
         salida = AgroMonteriaVentaSalida(
             fecha_documento=fila.fecha_documento,
             nro_documento=fila.nro_documento,
@@ -165,16 +194,16 @@ class AgroMonteriaService:
             referencia=fila.referencia,
             descripcion_item=fila.descripcion_item,
             item=fila.item,
+            unidad_medida="UND" if en_unidades else "KG",
             cantidad=fila.cantidad,
-            peso_kilo=fila.peso_kilo,
+            peso_kilo=None if en_unidades else fila.peso_kilo,
             valor_neto=fila.valor_neto,
             tipo_documento=fila.tipo_documento,
         )
         if fila.cantidad != 0:
             salida.precio_unitario = (fila.valor_neto / fila.cantidad).quantize(CENTAVO)
-        if not fila.referencia:
+        if referencia is None:
             return salida
-        referencia = normalizar_clave(TipoDimension.ITEM, fila.referencia)
         centro = normalizar_clave(TipoDimension.CENTRO_OPERACION, fila.co_id or CENTRO_MONTERIA)
         acumulado = costos.get((fila.fecha_documento, centro, referencia))
         if acumulado is None or acumulado[1] == 0:

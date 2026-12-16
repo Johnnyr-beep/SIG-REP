@@ -204,8 +204,12 @@ export interface AgroMonteriaVenta {
   descripcion_item: string | null;
   /** `2003 - CANAL DE CERDO`, la misma forma que el ítem de Ventas TAT. */
   item: string | null;
+  /** `UND` si el negocio marcó el ítem como vendido por unidad; `KG` en el resto. */
+  unidad_medida: "UND" | "KG";
   cantidad: string;
+  /** `null` en los ítems por unidad: el peso del CSV es nominal, no pesado. */
   peso_kilo: string | null;
+  /** `Valor_neto` del CSV, que incluye el IVA del ítem. */
   valor_neto: string;
   tipo_documento: string | null;
   precio_unitario: string | null;
@@ -220,7 +224,10 @@ export interface AgroMonteriaVenta {
 export interface AgroMonteriaResumen {
   filas: AgroMonteriaVenta[];
   total_cantidad: string;
+  /** Kilos pesados: solo ítems en KG. */
   total_kilos: string;
+  /** Unidades vendidas: solo ítems en UND. */
+  total_unidades: string;
   total_valor: string;
   /** Solo sobre las líneas con costo; `null` si ninguna lo tiene. */
   total_costo: string | null;

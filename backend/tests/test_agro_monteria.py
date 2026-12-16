@@ -254,6 +254,54 @@ def test_listar_monteria_valora_al_costo_del_centro_302_y_filtra(
     assert paginado.json()["total_valor"] == "6500.00"
 
 
+def test_listar_monteria_trata_los_items_por_unidad_sin_kilos_nominales(
+    cliente_http, admin, sesion, monkeypatch
+) -> None:
+    butifarra = _dimension(sesion, TipoDimension.ITEM, "6158")
+    butifarra.vendido_por_unidad = True
+    _dimension(sesion, TipoDimension.ITEM, "2003")
+    sesion.flush()
+
+    filas_fuente = [
+        # 6 paquetes de 225 g: SIESA pone 1,35 kg nominales que no se pesaron.
+        LineaMonteria(
+            fecha_documento=date(2026, 12, 1),
+            nro_documento="302-1FE-13377",
+            nit_cliente="1071351387",
+            cliente="ARRIETA VERTEL JOSE LUIS",
+            referencia="6158",
+            descripcion_item="BUTIFARRA SABANERA SUPER 6 UND X 225 G.",
+            cantidad=Decimal("6"),
+            peso_kilo=Decimal("1.35"),
+            valor_neto=Decimal("25830"),
+            tipo_documento="FACTURA",
+        ),
+        _linea("302-1FE-13631", "2003", "CANAL DE CERDO", "CONTRERAS", "75", "705000"),
+    ]
+    monkeypatch.setattr(
+        "app.application.services.agro_monteria_service.FuenteVentasMonteria",
+        lambda: _FuentePrueba(filas_fuente),
+    )
+
+    respuesta = cliente_http.get(
+        "/api/v1/agro/monteria",
+        params={"fecha_inicio": "2026-12-01", "fecha_fin": "2026-12-01"},
+        headers=admin,
+    )
+    assert respuesta.status_code == 200, respuesta.text
+    cuerpo = respuesta.json()
+    por_documento = {fila["nro_documento"]: fila for fila in cuerpo["filas"]}
+
+    assert por_documento["302-1FE-13377"]["unidad_medida"] == "UND"
+    assert por_documento["302-1FE-13377"]["peso_kilo"] is None
+    assert por_documento["302-1FE-13377"]["cantidad"] == "6"
+    assert por_documento["302-1FE-13631"]["unidad_medida"] == "KG"
+    assert por_documento["302-1FE-13631"]["peso_kilo"] == "75"
+    assert cuerpo["total_cantidad"] == "81.000"
+    assert cuerpo["total_kilos"] == "75.000"
+    assert cuerpo["total_unidades"] == "6.000"
+
+
 def test_listar_monteria_cae_a_datos_locales_si_siesa_falla(sesion) -> None:
     corrida = AgroMonteriaCorrida(desde=date(2026, 9, 1), hasta=date(2026, 9, 1))
     sesion.add(corrida)
