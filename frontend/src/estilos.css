@@ -1502,7 +1502,9 @@ textarea {
 .gerencial__ranking .tabla-envoltorio {
   overflow: auto;
   max-width: 100%;
-  max-height: min(50vh, 22rem);
+  /* Diez filas más el encabezado miden ~27,5 rem: caben sin barra; el scroll
+     solo aparece si el ranking trae más filas o la ventana es baja. */
+  max-height: min(70vh, 28rem);
   overscroll-behavior: contain;
 }
 
