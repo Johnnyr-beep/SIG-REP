@@ -260,9 +260,9 @@ export function useSerieDetalleCuentasVivo(cia: number, periodos: string[]) {
 }
 
 // La IG financiera descarga el año de cinco compañías en SIESA (la mayor,
-// ~226.000 filas): la primera carga ronda el minuto y el servidor la cachea
+// ~226.000 filas): la primera carga puede pasar de dos minutos y el servidor la cachea
 // diez minutos por compañía y año.
-const TIEMPO_ESPERA_IG_FINANCIERA_MS = 180_000;
+const TIEMPO_ESPERA_IG_FINANCIERA_MS = 300_000;
 
 export function useInteligenciaFinanciera(periodo: string, habilitado = true) {
   return useQuery({
@@ -274,6 +274,8 @@ export function useInteligenciaFinanciera(periodo: string, habilitado = true) {
       }),
     enabled: habilitado && Boolean(periodo),
     staleTime: 5 * 60_000,
-    retry: false,
+    // Si el cliente corta por tiempo, el servidor termina igual de llenar la
+    // caché: el reintento llega a datos ya calculados.
+    retry: 1,
   });
 }

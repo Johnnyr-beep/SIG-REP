@@ -110,7 +110,7 @@ export function InteligenciaGerencialFinanciera() {
           <input className="campo__control" type="month" value={mes} onChange={(evento) => setMes(evento.target.value)} required />
         </label>
         <p className="suave filtros__nota">
-          Estado de resultados en vivo de SIESA para las cinco compañías; la primera carga del año tarda cerca de un minuto
+          Estado de resultados en vivo de SIESA para las cinco compañías; la primera carga del año puede tardar entre uno y cinco minutos
           y después responde en segundos.
         </p>
       </form>

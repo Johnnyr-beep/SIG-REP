@@ -26,6 +26,7 @@ from __future__ import annotations
 
 import calendar
 from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from datetime import date
 from decimal import Decimal, InvalidOperation
@@ -254,8 +255,12 @@ class InteligenciaFinancieraService:
     # ── Lectura ───────────────────────────────────────────────────────────────
 
     def _leer_companias(self, anio: int, mes: int, notas: list[str]) -> list[_Compania]:
-        companias: list[_Compania] = []
-        for cia, nombre in self._companias.items():
+        """Lee las compañías **en paralelo**: cada una es una descarga distinta
+        de SIESA (la de Carnes, ~226.000 filas), y en serie la primera carga del
+        año pasaba de los cuatro minutos en el servidor. La caché de la fuente
+        se bloquea por `(cia, año)`, así que los hilos no se pisan."""
+
+        def leer(cia: int, nombre: str) -> _Compania:
             compania = _Compania(cia=cia, nombre=nombre)
             try:
                 compania.meses = [_resultado_de(s) for s in self._lector_serie(cia, anio)]
@@ -267,8 +272,15 @@ class InteligenciaFinancieraService:
             except Exception as exc:
                 logger.warning("ig_financiera_cia_fallida", cia=cia, error=str(exc))
                 compania.error = f"No se pudo leer el estado de resultados en vivo: {exc}"
-                notas.append(f"{nombre} (cía {cia}) no respondió; no suma en el grupo.")
-            companias.append(compania)
+            return compania
+
+        with ThreadPoolExecutor(max_workers=max(1, len(self._companias))) as hilos:
+            companias = list(hilos.map(lambda par: leer(*par), self._companias.items()))
+        for compania in companias:
+            if compania.error:
+                notas.append(
+                    f"{compania.nombre} (cía {compania.cia}) no respondió; no suma en el grupo."
+                )
         return companias
 
     @staticmethod
@@ -318,6 +330,21 @@ class InteligenciaFinancieraService:
         if indicadores.liquidez_corriente is None and indicadores.endeudamiento is None:
             return None
         return indicadores.liquidez_corriente, indicadores.endeudamiento
+
+    def _ultimo_periodo_local(self, periodo: int) -> int | None:
+        """El último período del libro mayor local igual o anterior al pedido:
+        `cargar_libro_mayor` suele ir uno o dos meses atrás del cierre."""
+        if self._sesion is None:
+            return None
+        from sqlalchemy import func, select
+
+        from app.infrastructure.models.financiero import MovimientoContable
+
+        return self._sesion.scalar(
+            select(func.max(MovimientoContable.periodo)).where(
+                MovimientoContable.periodo <= periodo
+            )
+        )
 
     # ── Bloques ───────────────────────────────────────────────────────────────
 
@@ -504,16 +531,14 @@ class InteligenciaFinancieraService:
     def _salud(self, anio: int, mes: int, fecha_corte: date, notas: list[str]) -> SaludFinanciera:
         salud = SaludFinanciera()
         try:
-            indicadores = self._lector_indicadores(int(_periodo(anio, mes)))
-            if indicadores is None:
-                # El libro mayor local puede ir un mes atrás; se busca el último cargado.
-                a_anio, a_mes = _periodo_anterior(anio, mes)
-                indicadores = self._lector_indicadores(int(_periodo(a_anio, a_mes)))
-                if indicadores is not None:
-                    salud.periodo_indicadores = _periodo(a_anio, a_mes)
-            else:
-                salud.periodo_indicadores = _periodo(anio, mes)
+            pedido = int(_periodo(anio, mes))
+            # El libro mayor local suele ir uno o dos meses atrás del cierre: se
+            # usa el último período cargado que no sea posterior al pedido.
+            ultimo = self._ultimo_periodo_local(pedido)
+            periodo_local = ultimo if ultimo is not None else pedido
+            indicadores = self._lector_indicadores(periodo_local)
             if indicadores is not None:
+                salud.periodo_indicadores = str(periodo_local)
                 liquidez, endeudamiento = indicadores
                 salud.liquidez_corriente = redondear_no_nulo(liquidez, 2) if liquidez else None
                 salud.endeudamiento = _pct(endeudamiento)
