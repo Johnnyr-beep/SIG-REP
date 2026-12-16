@@ -1052,6 +1052,42 @@ cero; `lineas_con_costo` de `lineas` dice la cobertura y `total_costo` /
 sobre la venta de esas mismas líneas). Una línea sin `co_id` usa el promedio
 de los centros.
 
+### Ventas Montería — `/agro/monteria`
+
+```
+GET /agro/monteria?fecha_inicio=2026-12-01&fecha_fin=2026-12-15[&item=canal][&cliente=contreras][&limit=&offset=]
+  -> {filas, total_cantidad, total_kilos, total_valor, total_costo, total_margen, costo_porcentaje,
+      margen_porcentaje, lineas, lineas_con_costo, items, clientes, respaldo_local}
+POST /agro/monteria/ingesta  {fecha_inicio, fecha_fin}
+```
+
+Hace para el centro **302 Montería** lo que `/agro/tat` hace para Planta. No
+sale del CSV TAT porque ese **solo trae el centro 301** (comprobado el
+16-dic-2026: 661 líneas de dos días, todas con `fac_id_co_docto = 301`); se
+lee en vivo `GET /ventas/facturas-items-cia3` de SIESA —el detalle de facturas
+por ítem de toda la compañía 3, CSV completo, una sola solicitud por rango,
+caché de diez minutos por `(desde, hasta)`; un mes son ~2,6 MB— y se conservan
+solo las líneas cuyo `Nro_documento` empieza por `302-` (`302-1FE-13631`). Si
+SIESA falla y hay filas ingeridas con `POST /agro/monteria/ingesta`, responde
+con ellas y `respaldo_local=true`.
+
+Cada fila es una **línea de factura** con `nit_cliente`, `cliente`,
+`referencia` (código del ítem, `2003`), `descripcion_item`, `item`
+(`2003 - CANAL DE CERDO`, la misma forma que en TAT), `cantidad`, `peso_kilo`,
+`valor_neto` y `tipo_documento`. El filtro `item` busca por subcadena sobre
+`item`, sin distinguir mayúsculas ni tildes; `cliente`, sobre nombre y NIT.
+`items` y `clientes` listan los valores distintos del rango **antes** de
+aplicar filtros. Los totales corresponden a las filas filtradas, no a la
+página. Requiere `PERMISO_AGRO_CONSULTAR_VENTAS_MONTERIA`.
+
+**Costo.** El mismo criterio que TAT: cada línea se valora con el costo
+promedio unitario que SIESA reportó para ese día, el centro `302` y el ítem en
+`/ventas/agropecuaria`, ya ingerido en `agro_venta_lineas`, multiplicado por
+`cantidad`; `precio_unitario = valor_neto / cantidad`. Sin día ingerido o sin
+costo de SIESA, las columnas van en `null`, y `total_costo` / `total_margen`
+suman solo las líneas con costo. No hay promedio entre centros: aquí el centro
+siempre se conoce.
+
 ---
 
 ## Financiero — Grupo Santacruz

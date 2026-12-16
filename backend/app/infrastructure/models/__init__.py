@@ -19,6 +19,7 @@ from app.infrastructure.models.agro_costos import (
 )
 from app.infrastructure.models.agro_dimensiones import AgroDimension
 from app.infrastructure.models.agro_ingesta import AgroCorridaIngesta, AgroRechazoIngesta
+from app.infrastructure.models.agro_monteria import AgroMonteriaCorrida, AgroMonteriaVenta
 from app.infrastructure.models.agro_presupuesto import (
     AgroCalendario,
     AgroPresupuesto,
@@ -72,6 +73,8 @@ __all__ = [
     "AgroCostoInventario",
     "AgroDimension",
     "AgroItemSiesa",
+    "AgroMonteriaCorrida",
+    "AgroMonteriaVenta",
     "AgroPptoMensualCanalMapeo",
     "AgroPptoMensualDetalle",
     "AgroPptoMensualEjecutivo",

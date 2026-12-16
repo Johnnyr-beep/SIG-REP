@@ -387,6 +387,7 @@ compañía 3 (verificado el 30-nov-2026):
 | `GET /carnes-frias/bodegas` | `empresa`, `co` | Bodegas del centro; Planta tiene 12, Montería 2 |
 | `GET /carnes-frias/detalle-item` | `empresa`, `co`, **`bodega`**, `item` (= `codigo`, no la referencia), `fecha` (**solo hoy**), `lista`, `lote?` | `existencia`, `costo_promedio`, `precio_venta`, `tiene_costo`, `incluye_impuestos`, `valoracion_costo`, `avisos` |
 | `GET /ventas/movimientos-inventario` | `fecha_inicio`, `fecha_fin`, `compania`, `item?`, `bodega?`, `tipo_docto?`, `format=csv` | El **kardex** (t470): `Fecha`, `CO_Docto`, `Tipo_Docto`, `Nro_Docto`, `Bodega`, `Item`, `Referencia`, `Naturaleza` (Entrada/Salida), `Cantidad` y `Costo_Total` con signo. Nov-2026: 47 085 filas, 6,7 MB, 19 s |
+| `GET /ventas/facturas-items-cia3` | `fecha_inicio`, `fecha_fin`, `format=csv` (ignora `limit`) | Detalle de facturas por ítem de **toda la compañía 3**: `Fecha`, `Nro_documento` (con el centro como prefijo: `301-1FE-74746`, `302-1FE-13631`), `Nit_cliente`, `Cliente`, `Referencia`, `Descripcion_item`, `Cantidad`, `Peso_kilo`, `Valor_neto`, `Tipo_documento`. Es la fuente de **Ventas Montería** (`/agro/monteria`), porque `facturas-agropecuaria-tat` solo trae el 301. Nov-2026: 14 258 filas (2 189 de Montería), 2,6 MB, 2 s |
 
 Lo que hay que saber antes de usarlos:
 

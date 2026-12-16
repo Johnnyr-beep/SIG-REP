@@ -27,6 +27,7 @@ import { CostosMargenAgro } from "@/paginas/CostosMargenAgro";
 import { ResumenAgro } from "@/paginas/ResumenAgro";
 import { VentaDiariaAgro } from "@/paginas/VentaDiariaAgro";
 import { VentasTat } from "@/paginas/VentasTat";
+import { VentasMonteria } from "@/paginas/VentasMonteria";
 import { CambioClaveObligatorio } from "@/paginas/CambioClave";
 import { Clientes } from "@/paginas/Clientes";
 import { Cumplimiento } from "@/paginas/Cumplimiento";
@@ -136,6 +137,7 @@ const RUTAS_POR_PERMISO: Record<string, string> = {
   PERMISO_AGRO_CONSULTAR_VENTA_DIARIA: "/agro/venta-diaria",
   PERMISO_AGRO_CONSULTAR_INTELIGENCIA_COMERCIAL: "/agro/inteligencia",
   PERMISO_AGRO_CONSULTAR_TAT: "/agro/tat",
+  PERMISO_AGRO_CONSULTAR_VENTAS_MONTERIA: "/agro/monteria",
   PERMISO_AGRO_CONSULTAR_PRESUPUESTO: "/agro/presupuesto",
   PERMISO_AGRO_CONSULTAR_CALENDARIO: "/agro/calendario",
   PERMISO_AGRO_CONSULTAR_INGESTA: "/agro/ingesta",
@@ -404,6 +406,7 @@ export function App() {
               <Route path="ingesta" element={<AccesoModulo permiso="PERMISO_AGRO_CONSULTAR_INGESTA"><IngestaAgro /></AccesoModulo>} />
               <Route path="inteligencia" element={<AccesoModulo permiso="PERMISO_AGRO_CONSULTAR_INTELIGENCIA_COMERCIAL"><InteligenciaAgro /></AccesoModulo>} />
               {esAgro ? <Route path="tat" element={<AccesoModulo permiso="PERMISO_AGRO_CONSULTAR_TAT"><VentasTat /></AccesoModulo>} /> : null}
+              {esAgro ? <Route path="monteria" element={<AccesoModulo permiso="PERMISO_AGRO_CONSULTAR_VENTAS_MONTERIA"><VentasMonteria /></AccesoModulo>} /> : null}
               {esAgro ? <Route path="obsequios" element={<AccesoModulo permiso="PERMISO_AGRO_CONSULTAR_OBSEQUIOS"><ObsequiosAgro /></AccesoModulo>} /> : null}
             </Route>
           </>

@@ -51,6 +51,7 @@ const PERMISOS_AGRO = [
   ["PERMISO_AGRO_CONSULTAR_VENTA_DIARIA", "Consultar Venta diaria"],
   ["PERMISO_AGRO_CONSULTAR_INTELIGENCIA_COMERCIAL", "Consultar Inteligencia comercial"],
   ["PERMISO_AGRO_CONSULTAR_TAT", "Consultar Ventas TAT"],
+  ["PERMISO_AGRO_CONSULTAR_VENTAS_MONTERIA", "Consultar Ventas Montería"],
   ["PERMISO_AGRO_CONSULTAR_OBSEQUIOS", "Consultar Obsequios"],
   ["PERMISO_AGRO_CONSULTAR_PRESUPUESTO", "Consultar Presupuesto e Ítems por unidad (Admin, Gerente o Analista)"],
   ["PERMISO_AGRO_CONSULTAR_CALENDARIO", "Consultar Días hábiles"],

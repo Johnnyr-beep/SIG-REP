@@ -52,6 +52,44 @@ def _centro(co_id: str | None) -> str | None:
 CostosAcumulados = dict[tuple[date, str | None, str], tuple[Decimal, Decimal]]
 
 
+def costos_unitarios_por_dia(sesion: Session, desde: date, hasta: date) -> CostosAcumulados:
+    """Costo y cantidad de la venta ingerida por `(fecha, centro, ítem)`.
+
+    Solo líneas de venta con costo conocido (`solo_venta()` y
+    `total_costo IS NOT NULL`); la ausencia de clave significa «sin costo».
+    La clave con centro `None` agrega los centros, para líneas que no traen
+    `co_id`. Lo comparten Ventas TAT y Ventas Montería, que valoran al mismo
+    costo con el que Costos y margen publica el margen.
+    """
+    centro = aliased(AgroDimension)
+    producto = aliased(AgroDimension)
+    consulta = (
+        select(
+            AgroVentaLinea.fecha,
+            centro.clave,
+            producto.clave,
+            func.sum(AgroVentaLinea.total_costo),
+            func.sum(AgroVentaLinea.cantidad_inv),
+        )
+        .join(centro, centro.id == AgroVentaLinea.centro_id)
+        .join(producto, producto.id == AgroVentaLinea.item_id)
+        .where(
+            AgroVentaLinea.fecha.between(desde, hasta),
+            solo_venta(),
+            AgroVentaLinea.total_costo.is_not(None),
+        )
+        .group_by(AgroVentaLinea.fecha, centro.clave, producto.clave)
+    )
+    costos: CostosAcumulados = {}
+    for fecha, clave_centro, clave_item, costo, cantidad in sesion.execute(consulta):
+        costo_d = Decimal(costo)
+        cantidad_d = Decimal(cantidad)
+        costos[(fecha, clave_centro, clave_item)] = (costo_d, cantidad_d)
+        previo = costos.get((fecha, None, clave_item), (CERO, CERO))
+        costos[(fecha, None, clave_item)] = (previo[0] + costo_d, previo[1] + cantidad_d)
+    return costos
+
+
 @dataclass(slots=True)
 class _Acumulado:
     cantidad: Decimal = CERO
@@ -177,39 +215,7 @@ class AgroTatService:
         )
 
     def _costos_unitarios(self, desde: date, hasta: date) -> CostosAcumulados:
-        """Costo y cantidad de la venta ingerida por `(fecha, centro, ítem)`.
-
-        Solo líneas de venta con costo conocido (`solo_venta()` y
-        `total_costo IS NOT NULL`); la ausencia de clave significa «sin costo».
-        """
-        centro = aliased(AgroDimension)
-        producto = aliased(AgroDimension)
-        consulta = (
-            select(
-                AgroVentaLinea.fecha,
-                centro.clave,
-                producto.clave,
-                func.sum(AgroVentaLinea.total_costo),
-                func.sum(AgroVentaLinea.cantidad_inv),
-            )
-            .join(centro, centro.id == AgroVentaLinea.centro_id)
-            .join(producto, producto.id == AgroVentaLinea.item_id)
-            .where(
-                AgroVentaLinea.fecha.between(desde, hasta),
-                solo_venta(),
-                AgroVentaLinea.total_costo.is_not(None),
-            )
-            .group_by(AgroVentaLinea.fecha, centro.clave, producto.clave)
-        )
-        costos: CostosAcumulados = {}
-        for fecha, clave_centro, clave_item, costo, cantidad in self.sesion.execute(consulta):
-            costo_d = Decimal(costo)
-            cantidad_d = Decimal(cantidad)
-            costos[(fecha, clave_centro, clave_item)] = (costo_d, cantidad_d)
-            # Agregado por ítem sin centro, para líneas que no traen `co_id`.
-            previo = costos.get((fecha, None, clave_item), (CERO, CERO))
-            costos[(fecha, None, clave_item)] = (previo[0] + costo_d, previo[1] + cantidad_d)
-        return costos
+        return costos_unitarios_por_dia(self.sesion, desde, hasta)
 
     @staticmethod
     def _valorar(fila: LineaTat, costos: CostosAcumulados) -> AgroTatVentaSalida:

@@ -193,6 +193,55 @@ export interface AgroTatIngesta {
   filas_insertadas: number;
 }
 
+export interface AgroMonteriaVenta {
+  fecha_documento: string;
+  /** Tal como lo entrega SIESA: `302-1FE-13631`. */
+  nro_documento: string;
+  co_id: string;
+  nit_cliente: string | null;
+  cliente: string | null;
+  referencia: string | null;
+  descripcion_item: string | null;
+  /** `2003 - CANAL DE CERDO`, la misma forma que el ítem de Ventas TAT. */
+  item: string | null;
+  cantidad: string;
+  peso_kilo: string | null;
+  valor_neto: string;
+  tipo_documento: string | null;
+  precio_unitario: string | null;
+  /** Costo promedio unitario SIESA del día, el centro 302 y el ítem; `null` si no hay costo. */
+  costo_unitario: string | null;
+  costo_total: string | null;
+  margen: string | null;
+  costo_porcentaje: string | null;
+  margen_porcentaje: string | null;
+}
+
+export interface AgroMonteriaResumen {
+  filas: AgroMonteriaVenta[];
+  total_cantidad: string;
+  total_kilos: string;
+  total_valor: string;
+  /** Solo sobre las líneas con costo; `null` si ninguna lo tiene. */
+  total_costo: string | null;
+  total_margen: string | null;
+  costo_porcentaje: string | null;
+  margen_porcentaje: string | null;
+  lineas: number;
+  lineas_con_costo: number;
+  /** Ítems del rango, sin aplicar el filtro de ítem. */
+  items: string[];
+  /** Clientes del rango, sin aplicar filtros. */
+  clientes: string[];
+  respaldo_local: boolean;
+}
+
+export interface AgroMonteriaIngesta {
+  corrida_id: number;
+  filas_leidas: number;
+  filas_insertadas: number;
+}
+
 export interface MapeoCategoria {
   texto_siesa: string;
   categoria: ReferenciaSimple;
