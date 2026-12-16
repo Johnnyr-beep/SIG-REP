@@ -19,6 +19,7 @@ import type {
   RespuestaRentabilidadDia,
   RespuestaSituacionFinancieraEnVivo,
 } from "./tipos";
+import type { RespuestaInteligenciaFinanciera } from "./tiposFinancieroGerencial";
 
 export interface FiltrosFinanciero {
   periodo: string;
@@ -255,5 +256,24 @@ export function useSerieDetalleCuentasVivo(cia: number, periodos: string[]) {
           parametros: { cia: String(cia), periodo },
         }),
     })),
+  });
+}
+
+// La IG financiera descarga el año de cinco compañías en SIESA (la mayor,
+// ~226.000 filas): la primera carga ronda el minuto y el servidor la cachea
+// diez minutos por compañía y año.
+const TIEMPO_ESPERA_IG_FINANCIERA_MS = 180_000;
+
+export function useInteligenciaFinanciera(periodo: string, habilitado = true) {
+  return useQuery({
+    queryKey: ["financiero", "inteligencia-gerencial", periodo],
+    queryFn: () =>
+      peticion<RespuestaInteligenciaFinanciera>("/financiero/inteligencia-gerencial", {
+        parametros: { periodo },
+        timeoutMs: TIEMPO_ESPERA_IG_FINANCIERA_MS,
+      }),
+    enabled: habilitado && Boolean(periodo),
+    staleTime: 5 * 60_000,
+    retry: false,
   });
 }

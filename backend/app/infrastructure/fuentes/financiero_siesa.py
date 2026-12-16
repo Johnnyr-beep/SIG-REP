@@ -344,6 +344,36 @@ def saldos_por_clase_en_vivo(
     return acumulado
 
 
+def saldos_por_clase_anual_en_vivo(
+    cia: int,
+    anio: int,
+    *,
+    configuracion: ConfiguracionFinancieroSiesa | None = None,
+    cliente: httpx.Client | None = None,
+) -> list[dict[ClaseCuenta, Decimal]]:
+    """Los doce meses de `anio` de una vez: posición 0 enero, 11 diciembre.
+
+    Misma lectura que `saldos_por_clase_en_vivo`, pero recorriendo las filas
+    cacheadas una sola vez para los doce meses; la Inteligencia gerencial
+    financiera necesita la serie completa de cada compañía y pedir mes a mes
+    multiplicaría por doce un recorrido de hasta 226.000 filas.
+    """
+    if configuracion is None:
+        from app.core.config import obtener_settings
+
+        configuracion = ConfiguracionFinancieroSiesa.desde_settings(obtener_settings())
+
+    filas = _filas_del_anio(cia, anio, configuracion, cliente, usar_cache=cliente is None)
+    meses: list[dict[ClaseCuenta, Decimal]] = [{} for _ in range(12)]
+    for fila in filas:
+        for indice, valor in enumerate(fila.valores):
+            if valor == _CERO:
+                continue
+            acumulado = meses[indice]
+            acumulado[fila.clase] = acumulado.get(fila.clase, _CERO) + valor
+    return meses
+
+
 @dataclass(frozen=True, slots=True)
 class FilaSituacionFinanciera:
     """Un renglón sumarizado: clase PUC × subgrupo, con su monto del mes."""

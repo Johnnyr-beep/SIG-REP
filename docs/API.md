@@ -1076,6 +1076,53 @@ antigüedad que entrega SIESA (1–30, 31–60, 61–90 y más de 90 días), a l
 de corte indicada u hoy si se omite. Requiere `PERMISO_CONSULTAR_FINANCIERO` y
 solo está disponible en `grupo-santacruz`.
 
+### Inteligencia gerencial financiera
+
+```
+GET /financiero/inteligencia-gerencial?periodo=202611
+  -> {periodo, fecha_corte, mes_en_curso, diagnostico, grupo, companias, proyeccion,
+      salud, alertas, decisiones, notas}
+```
+
+Las cuatro preguntas de la IG comercial sobre el libro mayor. Fuentes: estado
+de resultados **en vivo** de las compañías 3, 4, 6, 7 y 8 (`financiero_siesa`,
+los doce meses del año en una llamada por compañía, caché de diez minutos; la
+primera carga ronda el minuto), liquidez y endeudamiento del libro mayor local
+(`cargar_libro_mayor`, el período pedido o el anterior), cartera CxC y saldos
+abiertos de proveedores al corte (último día del período, u hoy si es el mes
+en curso). Cada fuente que falle queda en `notas` o en el `error`/`*_error` de
+su bloque y el resto se publica igual; lo que no se pudo leer va en `null`,
+nunca en cero.
+
+- `diagnostico`: `estado` (`bien` / `atencion` / `critico` / `sin_datos`),
+  titular y motivos. Crítico si el grupo pierde; atención si alguna compañía
+  pierde o hay alertas altas de cartera, liquidez o endeudamiento.
+- `grupo`: suma de las compañías del mes con `mes_anterior` y
+  `promedio_tres_meses` (variaciones relativas; la de utilidad usa el
+  denominador en valor absoluto para que una pérdida que se reduce lea como
+  mejora) y la `serie` mensual del año (`parcial=true` en el mes en curso).
+- `companias`: de mayor a menor utilidad, las caídas al final. `semaforo`
+  `ROJO` con pérdida, `AMARILLO` con margen neto < 3 % o utilidad cayendo más
+  de 20 % frente al mes anterior; `gastos_desbordados` cuando los gastos crecen
+  más de 5 puntos por encima de los ingresos.
+- `proyeccion`: meses reales del año (el mes en curso cuenta como estimado) más
+  los restantes al promedio de los tres últimos completos.
+- `salud`: `cartera` (total, corriente, vencido, > 90 días, porcentajes y los
+  cinco mayores vencidos; saldos en magnitud, compañías 3, 4, 6 y 7),
+  `cuentas_por_pagar` (solo `clase_tercero = Proveedor`; concentración de los
+  cinco mayores) y liquidez/endeudamiento con su `periodo_indicadores`.
+- `alertas` por tipo (`utilidad_negativa`, `gastos_desbordados`,
+  `caida_utilidad`, `cartera_vencida` ≥ 15 % / ≥ 30 %, `cartera_mas_90` ≥ 10 %,
+  `cxp_vencida` ≥ 40 %, `cxp_concentrada` ≥ 50 %, `liquidez` < 1,
+  `endeudamiento` > 70 %, `fuente`) y `decisiones` con `ambito` y `ruta` a la
+  pantalla de detalle. Umbrales en `inteligencia_financiera_service.py`.
+- `notas`: mes en curso, compañías caídas y **meses atípicos** (egresos por
+  encima de 2,5 veces la mediana anual de la compañía, o un mes con ingresos y
+  sin egresos): cierres o reclasificaciones contables que el acumulado y la
+  proyección incluyen tal como están en SIESA.
+
+Requiere `PERMISO_CONSULTAR_FINANCIERO`; solo en `grupo-santacruz`.
+
 ---
 
 ## Agroporcícola — producción porcina (Agriness S4 Farm) — `/porcicola`

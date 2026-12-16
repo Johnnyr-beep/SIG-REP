@@ -64,6 +64,11 @@ import { VentaPerCapita } from "@/paginas/VentaPerCapita";
 const ResumenFinanciero = lazy(() =>
   import("@/paginas/ResumenFinanciero").then((modulo) => ({ default: modulo.ResumenFinanciero })),
 );
+const InteligenciaGerencialFinanciera = lazy(() =>
+  import("@/paginas/InteligenciaGerencialFinanciera").then((modulo) => ({
+    default: modulo.InteligenciaGerencialFinanciera,
+  })),
+);
 // Agroporcícola es la única unidad con ECharts (sankey, embudo, paretos del
 // tablero porcino): va en su propio trozo para que nadie más lo descargue.
 const TableroPorcicola = lazy(() =>
@@ -259,6 +264,16 @@ export function App() {
         {esGrupoSantacruz ? (
           <>
             <Route index element={<IngresosCostos />} />
+            <Route
+              path="inteligencia-gerencial"
+              element={
+                <AccesoModulo permiso="PERMISO_CONSULTAR_FINANCIERO">
+                  <Suspense fallback={<Cargando texto="Cargando la inteligencia gerencial…" />}>
+                    <InteligenciaGerencialFinanciera />
+                  </Suspense>
+                </AccesoModulo>
+              }
+            />
             <Route
               path="rentabilidad-mes"
               element={

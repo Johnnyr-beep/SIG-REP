@@ -1462,6 +1462,40 @@ textarea {
   margin-bottom: var(--espacio-4);
 }
 
+/* IG financiera: avisos sobre las fuentes (meses atípicos, compañías caídas) y
+   las cifras de cartera/proveedores dentro de tarjetas sin relleno. */
+.gerencial__notas {
+  margin: 0;
+  padding: var(--espacio-3) var(--espacio-4);
+  list-style: none;
+  display: grid;
+  gap: var(--espacio-2);
+  font-size: 0.82rem;
+  background: var(--superficie-2);
+  border: 1px solid var(--borde);
+  border-radius: var(--radio-sm);
+}
+
+.gerencial__notas li::before {
+  content: "ⓘ ";
+  color: var(--texto-tenue);
+}
+
+.gerencial__salud-cifras {
+  padding: var(--espacio-3) var(--espacio-4);
+}
+
+.gerencial__salud-vacio {
+  padding: 0 var(--espacio-4) var(--espacio-4);
+}
+
+.filtros__nota {
+  flex: 1 1 320px;
+  margin: 0;
+  align-self: center;
+  font-size: 0.8rem;
+}
+
 .gerencial__diario,
 .gerencial__mensual {
   padding-top: var(--espacio-4);

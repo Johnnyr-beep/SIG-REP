@@ -33,6 +33,9 @@ from app.application.services.financiero_reportes_service import (
     FinancieroReportesService,
     estado_resultados_en_vivo,
 )
+from app.application.services.inteligencia_financiera_service import (
+    InteligenciaFinancieraService,
+)
 from app.core.deps import (
     PERMISO_CONSULTAR_FINANCIERO,
     SesionDep,
@@ -71,6 +74,7 @@ from app.schemas.financiero import (
     RespuestaRentabilidadMes,
     RespuestaSituacionFinancieraEnVivo,
 )
+from app.schemas.inteligencia_financiera import RespuestaInteligenciaFinanciera
 
 router = APIRouter(prefix="/financiero", tags=["Financiero"])
 
@@ -447,3 +451,28 @@ def indicadores(
         margen_neto=resultado.margen_neto,
         parametros_calculo=_parametros(periodo, cia),
     )
+
+
+@router.get(
+    "/inteligencia-gerencial",
+    response_model=RespuestaInteligenciaFinanciera,
+    summary="Inteligencia gerencial financiera",
+)
+def inteligencia_gerencial(
+    usuario: UsuarioFinancieroDep,
+    unidad: UnidadDep,
+    sesion: SesionDep,
+    periodo: str = PeriodoQuery,
+) -> RespuestaInteligenciaFinanciera:
+    """Diagnóstico, compañías, proyección de cierre de año, salud financiera y
+    decisiones. Estado de resultados en vivo por compañía (SIESA, caché de diez
+    minutos por año), liquidez y endeudamiento del libro mayor local, cartera y
+    cuentas por pagar al corte. Cada fuente que falle queda anotada en `notas`
+    o en el `error` de su bloque; el resto se publica igual.
+    """
+    del usuario
+    if unidad != "grupo-santacruz":
+        raise ErrorAutorizacion(
+            "La inteligencia gerencial financiera está disponible solo en Grupo Santacruz."
+        )
+    return InteligenciaFinancieraService(sesion).generar(periodo)

@@ -152,6 +152,7 @@ const MENU_FINANCIERO: GrupoNav[] = [
     titulo: "Tableros gerenciales",
     items: [
       { ruta: "/", etiqueta: "Resumen financiero", icono: "◱", permiso: "PERMISO_CONSULTAR_FINANCIERO" },
+      { ruta: "/inteligencia-gerencial", etiqueta: "Inteligencia gerencial", icono: "◈", permiso: "PERMISO_CONSULTAR_FINANCIERO" },
       { ruta: "/rentabilidad-mes", etiqueta: "Rentabilidad mes", icono: "◷", permiso: "PERMISO_CONSULTAR_FINANCIERO" },
       { ruta: "/rentabilidad-dia", etiqueta: "Rentabilidad día", icono: "▦", permiso: "PERMISO_CONSULTAR_FINANCIERO" },
       { ruta: "/cxp-proveedores", etiqueta: "CXP proveedores", icono: "◈", permiso: "PERMISO_CONSULTAR_FINANCIERO" },
