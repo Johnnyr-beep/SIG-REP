@@ -2,6 +2,8 @@ import { useMemo, useState } from "react";
 
 import { useCxpProveedores } from "@/api/consultasFinanciero";
 import { AvisoError, Cargando, Tarjeta, Vacio } from "@/componentes/comunes";
+import { Indicador } from "@/componentes/indicadores";
+import { dinero, numero, porcentaje, sumar } from "@/utilidades/formato";
 
 const FILAS_POR_PAGINA = 50;
 const RANGOS_VENCIDOS = [
@@ -112,6 +114,7 @@ export function CxpProveedores() {
   const [fechaCorte, setFechaCorte] = useState(fechaLocal);
   const [compania, setCompania] = useState("");
   const [naturaleza, setNaturaleza] = useState("");
+  const [claseTercero, setClaseTercero] = useState("Proveedor");
   const [rangoVencido, setRangoVencido] = useState("");
   const [busqueda, setBusqueda] = useState("");
   const [pagina, setPagina] = useState(1);
@@ -121,6 +124,9 @@ export function CxpProveedores() {
   const filas = consulta.data?.filas ?? [];
   const columnaCompania = columnas.find((columna) => ["cia", "compania"].includes(normalizar(columna)));
   const columnaNaturaleza = columnas.find((columna) => normalizar(columna) === "naturaleza");
+  const columnaClase = columnas.find((columna) => normalizar(columna) === "clasetercero");
+  const columnaTotal = columnas.find((columna) => ["totalcop", "total", "saldototal"].includes(normalizar(columna))) ?? null;
+  const columnaVencido = columnas.find((columna) => ["totalvencidocop", "totalvencido", "saldovencido"].includes(normalizar(columna))) ?? null;
   const columnaDiasVencidos = columnas.find((columna) =>
     ["diasvencidos", "diasvencido", "diasdemora", "diasmora", "diasdeatraso"].includes(normalizar(columna)),
   );
@@ -146,11 +152,19 @@ export function CxpProveedores() {
         : [],
     [columnaNaturaleza, filas],
   );
+  const clasesTercero = useMemo(
+    () =>
+      columnaClase
+        ? [...new Set(filas.flatMap((fila) => (fila[columnaClase] ? [fila[columnaClase]] : [])))].sort((a, b) => a.localeCompare(b, "es-CO"))
+        : [],
+    [columnaClase, filas],
+  );
   const filasFiltradas = useMemo(() => {
     const termino = busqueda.trim().normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase();
     return filas.filter((fila) => {
       if (compania && columnaCompania && fila[columnaCompania] !== compania) return false;
       if (naturaleza && columnaNaturaleza && fila[columnaNaturaleza] !== naturaleza) return false;
+      if (claseTercero && columnaClase && fila[columnaClase] !== claseTercero) return false;
       if (rangoVencido) {
         const rango = RANGOS_VENCIDOS.find(({ etiqueta }) => etiqueta === rangoVencido);
         const dias = diasVencidosDeFila(
@@ -165,6 +179,8 @@ export function CxpProveedores() {
     });
   }, [
     busqueda,
+    claseTercero,
+    columnaClase,
     compania,
     columnaCompania,
     columnaDiasVencidos,
@@ -179,6 +195,13 @@ export function CxpProveedores() {
   const totalPaginas = Math.max(1, Math.ceil(filasFiltradas.length / FILAS_POR_PAGINA));
   const inicio = (pagina - 1) * FILAS_POR_PAGINA;
   const filasPagina = filasFiltradas.slice(inicio, inicio + FILAS_POR_PAGINA);
+  const saldoTotal = columnaTotal ? filasFiltradas.reduce<string | null>((acumulado, fila) => sumar(acumulado, fila[columnaTotal]), null) : null;
+  const saldoVencido = columnaVencido ? filasFiltradas.reduce<string | null>((acumulado, fila) => sumar(acumulado, fila[columnaVencido]), null) : null;
+  const porcentajeVencido =
+    saldoTotal !== null && saldoVencido !== null && Number(saldoTotal) !== 0
+      ? String(Math.abs(Number(saldoVencido)) / Math.abs(Number(saldoTotal)))
+      : null;
+  const tercerosDistintos = new Set(filasFiltradas.map((fila) => `${fila[columnaCompania ?? ""] ?? ""}|${fila.nit ?? fila.razon_social ?? ""}`)).size;
 
   function cambiarFiltro(cambiar: () => void) {
     cambiar();
@@ -214,6 +237,19 @@ export function CxpProveedores() {
                 >
                   <option value="">Todas</option>
                   {companias.map((opcion) => <option key={opcion} value={opcion}>{opcion}</option>)}
+                </select>
+              </label>
+            ) : null}
+            {columnaClase ? (
+              <label className="campo">
+                <span>Clase de tercero</span>
+                <select
+                  className="campo__control"
+                  value={claseTercero}
+                  onChange={(evento) => cambiarFiltro(() => setClaseTercero(evento.target.value))}
+                >
+                  <option value="">Todas</option>
+                  {clasesTercero.map((opcion) => <option key={opcion} value={opcion}>{opcion}</option>)}
                 </select>
               </label>
             ) : null}
@@ -275,6 +311,17 @@ export function CxpProveedores() {
         ) : null}
         {!consulta.isLoading && consulta.data && filasFiltradas.length > 0 ? (
           <>
+            <section className="rejilla rejilla--indicadores cxp__resumen" aria-label="Resumen de cuentas por pagar">
+              <Indicador etiqueta="Saldo total" valor={dinero(saldoTotal)} tamano="mediano" nota={`${numero(tercerosDistintos)} terceros · ${numero(filasFiltradas.length)} registros`} />
+              <Indicador
+                etiqueta="Saldo vencido"
+                valor={dinero(saldoVencido)}
+                tamano="mediano"
+                nota={porcentajeVencido !== null ? `${porcentaje(porcentajeVencido)} del saldo` : "Sin columna de vencido"}
+                tono={porcentajeVencido !== null && Number(porcentajeVencido) >= 0.4 ? "aviso" : undefined}
+              />
+              <Indicador etiqueta="Corte" valor={consulta.data.fecha_corte} nota={claseTercero ? `Clase de tercero: ${claseTercero}` : "Todas las clases de tercero"} />
+            </section>
             <div className="tabla-envoltorio tabla-envoltorio--alta">
               <table className="tabla tabla--anclada" aria-busy={consulta.isFetching}>
                 <caption className="solo-lectores">
@@ -297,7 +344,7 @@ export function CxpProveedores() {
                           key={`${indiceColumna}-${columna}`}
                           className={/saldo|total|corriente|vencid|valor|importe/i.test(normalizar(columna)) ? "numero" : undefined}
                         >
-                          {fila[columna] ?? "—"}
+                          {/saldo|total|corriente|vencid|valor|importe/i.test(normalizar(columna)) ? numero(fila[columna], 0) : (fila[columna] ?? "—")}
                         </td>
                       ))}
                     </tr>

@@ -31,52 +31,6 @@
   border-radius: var(--radio-sm);
 }
 
-.cxc__resumen {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: var(--espacio-3);
-}
-
-.cxc__metrica {
-  display: grid;
-  align-content: start;
-  min-width: 0;
-  min-height: 6rem;
-  gap: var(--espacio-1);
-  padding: var(--espacio-4);
-  background: var(--superficie);
-  border: 1px solid var(--borde);
-  border-radius: var(--radio-sm);
-}
-
-.cxc__metrica-etiqueta {
-  color: var(--texto-suave);
-  font-size: 0.7rem;
-  font-weight: 600;
-}
-
-.cxc__metrica-valor {
-  overflow: hidden;
-  font-size: 1.25rem;
-  font-variant-numeric: tabular-nums;
-  font-weight: 650;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.cxc__metrica-valor--aviso {
-  color: var(--aviso);
-}
-
-.cxc__metrica-valor--critico {
-  color: var(--peligro);
-}
-
-.cxc__metrica small {
-  color: var(--texto-tenue);
-  font-size: 0.65rem;
-}
-
 .cxc__tabla-panel {
   min-width: 0;
   overflow: hidden;
@@ -189,10 +143,6 @@
 }
 
 @media (max-width: 52rem) {
-  .cxc__resumen {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
   .cxc__filtros {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -218,14 +168,6 @@
 
   .cxc__buscar {
     grid-column: auto;
-  }
-
-  .cxc__metrica {
-    padding: var(--espacio-3);
-  }
-
-  .cxc__metrica-valor {
-    font-size: 1.05rem;
   }
 
   .cxc__tabla-cabecera,

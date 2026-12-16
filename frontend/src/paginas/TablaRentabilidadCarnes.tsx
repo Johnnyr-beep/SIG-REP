@@ -174,7 +174,7 @@ export function TablaRentabilidadCarnes({
       <p className="rentabilidad-mes__descripcion-grafico">
         Consolidado de 4, 6 y 7; detalle expandible por compañía, categoría y producto.
       </p>
-      <div className="tabla-envoltorio rentabilidad-mes__envoltorio-metricas">
+      <div className="tabla-envoltorio tabla-envoltorio--alta rentabilidad-mes__envoltorio-metricas">
         <table className={`tabla tabla--compacta rentabilidad-mes__tabla rentabilidad-carnes__tabla rentabilidad-carnes__tabla--${modo}${modo === "dia" ? " rentabilidad-dia__tabla" : ""}`}>
           <thead>
             <tr>
@@ -183,9 +183,9 @@ export function TablaRentabilidadCarnes({
                 <>
                   <EncabezadoOrdenableCarnes etiqueta="Q (KG)" campo="kilos" orden={orden} alOrdenar={alternarOrden} />
                   <EncabezadoOrdenableCarnes etiqueta="Ingresos" campo="venta" orden={orden} alOrdenar={alternarOrden} />
-                  <EncabezadoOrdenableCarnes etiqueta="UT." campo="margen_bruto" orden={orden} alOrdenar={alternarOrden} />
+                  <EncabezadoOrdenableCarnes etiqueta="Utilidad" campo="margen_bruto" orden={orden} alOrdenar={alternarOrden} />
                   <th aria-label="Estado de rentabilidad" />
-                  <EncabezadoOrdenableCarnes etiqueta="% Rent." campo="rentabilidad" orden={orden} alOrdenar={alternarOrden} />
+                  <EncabezadoOrdenableCarnes etiqueta="% utilidad" campo="rentabilidad" orden={orden} alOrdenar={alternarOrden} />
                   <EncabezadoOrdenableCarnes etiqueta="Costo unit. prom." campo="costo_unitario_promedio" orden={orden} alOrdenar={alternarOrden} />
                 </>
               ) : datos.fechas.map((fecha) => (

@@ -178,7 +178,7 @@ function Contenido({ data }: { data: RespuestaInteligenciaFinanciera }) {
           tono={tonoUtilidad(grupo.utilidad) ?? tonoVariacion(anterior?.variacion_utilidad)}
         />
         <Indicador
-          etiqueta="Margen neto"
+          etiqueta="% utilidad neta"
           valor={porcentaje(grupo.margen_neto)}
           nota={
             anterior?.variacion_margen_puntos !== null && anterior?.variacion_margen_puntos !== undefined
@@ -197,7 +197,7 @@ function Contenido({ data }: { data: RespuestaInteligenciaFinanciera }) {
           etiqueta="Cierre del año"
           valor={proyeccion.cierre_utilidad !== null ? dinero(proyeccion.cierre_utilidad) : "—"}
           tamano="mediano"
-          nota={proyeccion.cierre_ingresos !== null ? `Ingresos ${dineroCorto(proyeccion.cierre_ingresos)} · margen ${porcentaje(proyeccion.margen_cierre)}` : "Sin base para estimar"}
+          nota={proyeccion.cierre_ingresos !== null ? `Ingresos ${dineroCorto(proyeccion.cierre_ingresos)} · % utilidad ${porcentaje(proyeccion.margen_cierre)}` : "Sin base para estimar"}
           tono={tonoUtilidad(proyeccion.cierre_utilidad)}
         />
       </section>
@@ -243,7 +243,7 @@ function Contenido({ data }: { data: RespuestaInteligenciaFinanciera }) {
           <Indicador etiqueta="Ingresos acumulados" valor={dinero(proyeccion.acumulado_ingresos)} tamano="mediano" nota={`${proyeccion.meses_reales} meses reales de ${proyeccion.anio}`} />
           <Indicador etiqueta="Utilidad acumulada" valor={dinero(proyeccion.acumulado_utilidad)} tamano="mediano" tono={tonoUtilidad(proyeccion.acumulado_utilidad)} />
           <Indicador etiqueta="Promedio mensual" valor={proyeccion.promedio_mensual_utilidad !== null ? dinero(proyeccion.promedio_mensual_utilidad) : "—"} tamano="mediano" nota={proyeccion.promedio_mensual_ingresos !== null ? `Ingresos ${dineroCorto(proyeccion.promedio_mensual_ingresos)} al mes` : undefined} tono={tonoUtilidad(proyeccion.promedio_mensual_utilidad)} />
-          <Indicador etiqueta="Cierre estimado" valor={proyeccion.cierre_utilidad !== null ? dinero(proyeccion.cierre_utilidad) : "—"} tamano="mediano" nota={proyeccion.cierre_ingresos !== null ? `Ingresos ${dineroCorto(proyeccion.cierre_ingresos)} · margen ${porcentaje(proyeccion.margen_cierre)}` : undefined} tono={tonoUtilidad(proyeccion.cierre_utilidad)} />
+          <Indicador etiqueta="Cierre estimado" valor={proyeccion.cierre_utilidad !== null ? dinero(proyeccion.cierre_utilidad) : "—"} tamano="mediano" nota={proyeccion.cierre_ingresos !== null ? `Ingresos ${dineroCorto(proyeccion.cierre_ingresos)} · % utilidad ${porcentaje(proyeccion.margen_cierre)}` : undefined} tono={tonoUtilidad(proyeccion.cierre_utilidad)} />
         </div>
         <ProyeccionGrafica data={data} />
       </Tarjeta>
@@ -337,7 +337,7 @@ function TablaCompanias({ companias, periodo }: { companias: ResultadoCompania[]
             <th className="numero">Costos</th>
             <th className="numero">Gastos</th>
             <th className="numero">Utilidad neta</th>
-            <th className="numero">Margen</th>
+            <th className="numero">% utilidad</th>
             <th className="numero">Part. ingresos</th>
             <th className="numero">Utilidad vs. mes ant.</th>
             <th className="numero">Gastos vs. mes ant.</th>

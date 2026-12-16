@@ -10,6 +10,7 @@ import type {
   RespuestaRentabilidadMes,
 } from "@/api/tipos";
 import { AvisoError, Cargando, Vacio } from "@/componentes/comunes";
+import { Indicador } from "@/componentes/indicadores";
 import { useMarcaElegida } from "@/marca/ContextoMarca";
 import { TablaRentabilidadCarnes } from "./TablaRentabilidadCarnes";
 
@@ -67,7 +68,7 @@ function millones(valor: string | null): string {
   const monto = new Intl.NumberFormat("es-CO", { maximumFractionDigits: 3 }).format(
     Number(valor) / 1_000_000,
   );
-  return `$ ${monto} mill.`;
+  return `$ ${monto} M`;
 }
 
 function millonesTabla(valor: string | null): string {
@@ -431,14 +432,15 @@ function TablaRanking({
   return (
     <section className="rentabilidad-mes__panel">
       <h2 className="rentabilidad-mes__titulo-panel">{titulo}</h2>
-      <div className="tabla-envoltorio">
+      <p className="tenue">{filas.length} filas, de mayor a menor venta; encabezado y total fijos al desplazar.</p>
+      <div className="tabla-envoltorio tabla-envoltorio--alta">
         <table className="tabla tabla--compacta rentabilidad-mes__tabla rentabilidad-mes__tabla--ranking">
           <thead>
             <tr>
               <th>{etiqueta}</th>
-              {mostrarPosicion ? <th className="numero">Rnk $</th> : null}
-              <th className="numero">Vlr_FactMM</th>
-              <th className="numero">%Rent</th>
+              {mostrarPosicion ? <th className="numero">#</th> : null}
+              <th className="numero">Venta</th>
+              <th className="numero">% utilidad</th>
             </tr>
           </thead>
           <tbody>
@@ -556,15 +558,14 @@ export function RentabilidadMes() {
 
       {datos?.empresa === "carnes" && datos.lineas_facturadas > 0 ? (
         <>
-          <section className="rentabilidad-mes__indicadores" aria-label="Indicadores de Carnes">
-            <article className="rentabilidad-mes__indicador rentabilidad-mes__indicador--venta">
-              <strong>{millones(datos.venta)}</strong>
-              <span>Vlr Facturado Carnes</span>
-            </article>
-            <article className="rentabilidad-mes__indicador rentabilidad-mes__indicador--rentabilidad">
-              <strong>{porcentaje(datos.rentabilidad)}</strong>
-              <span>%Rent</span>
-            </article>
+          <section className="rejilla rejilla--indicadores" aria-label="Indicadores de Carnes">
+            <Indicador etiqueta="Venta facturada Carnes" valor={millones(datos.venta)} tamano="mediano" nota="Compañías 4, 6 y 7, sin impuesto" />
+            <Indicador
+              etiqueta="% utilidad bruta"
+              valor={porcentaje(datos.rentabilidad)}
+              nota="Utilidad bruta sobre la venta"
+              tono={datos.rentabilidad !== null && Number(datos.rentabilidad) < 0 ? "peligro" : undefined}
+            />
           </section>
           <section className="rentabilidad-mes__graficos-diarios" aria-label="Evolución diaria de Carnes">
             <div className="rentabilidad-mes__grafico-diario">
@@ -582,31 +583,22 @@ export function RentabilidadMes() {
 
       {datos?.empresa === "agropecuaria" && datos.lineas_facturadas > 0 ? (
         <>
-          <section className="rentabilidad-mes__indicadores" aria-label="Indicadores del mes">
-            <article className="rentabilidad-mes__indicador rentabilidad-mes__indicador--venta">
-              <strong>{millones(datos.venta)}</strong>
-              <span>Vlr Facturado</span>
-            </article>
-            <article className="rentabilidad-mes__indicador rentabilidad-mes__indicador--rentabilidad">
-              <strong>{porcentaje(datos.rentabilidad)}</strong>
-              <span>%Rent</span>
-            </article>
-          </section>
-
-          <section className="rentabilidad-mes__especies" aria-label="Indicadores por especie">
-            {especiesResumen(datos.especies).map((fila) => {
-              const especie = etiquetaEspecie(fila.etiqueta).toUpperCase();
-              return (
-                <article className="rentabilidad-mes__especie-resumen" key={fila.etiqueta}>
-                  <strong>{cantidad(fila.kilos)}</strong>
-                  <span>KILOS {especie}</span>
-                  <small>
-                    <strong>{costoPorKilo(fila)}</strong>
-                    <span>Costo_KG_PROM</span>
-                  </small>
-                </article>
-              );
-            })}
+          <section className="rejilla rejilla--indicadores" aria-label="Indicadores del mes">
+            <Indicador etiqueta="Venta facturada" valor={millones(datos.venta)} tamano="mediano" nota="Agropecuaria, sin impuesto" />
+            <Indicador
+              etiqueta="% utilidad bruta"
+              valor={porcentaje(datos.rentabilidad)}
+              nota="Utilidad bruta sobre la venta"
+              tono={datos.rentabilidad !== null && Number(datos.rentabilidad) < 0 ? "peligro" : undefined}
+            />
+            {especiesResumen(datos.especies).map((fila) => (
+              <Indicador
+                key={fila.etiqueta}
+                etiqueta={`Kilos ${etiquetaEspecie(fila.etiqueta).toLowerCase()}`}
+                valor={cantidad(fila.kilos)}
+                nota={`Costo promedio ${costoPorKilo(fila)} por kg`}
+              />
+            ))}
           </section>
 
           <section className="rentabilidad-mes__graficos-diarios" aria-label="Evolución diaria">
@@ -625,7 +617,7 @@ export function RentabilidadMes() {
           <section className="rentabilidad-mes__estructura" aria-label="Venta y rentabilidad mensual">
             <div className="rentabilidad-mes__columna rentabilidad-mes__columna--centro">
             <section className="rentabilidad-mes__panel">
-              <h2 className="rentabilidad-mes__titulo-panel">Total Fact Agropecuaria</h2>
+              <h2 className="rentabilidad-mes__titulo-panel">Facturación total Agropecuaria</h2>
               <div className="tabla-envoltorio rentabilidad-mes__envoltorio-metricas">
                 <table className="tabla tabla--compacta rentabilidad-mes__tabla rentabilidad-mes__tabla--metricas">
                   <thead>
@@ -633,13 +625,13 @@ export function RentabilidadMes() {
                       <th>TIPO ITEM</th>
                       <th className="numero">Q (KG)</th>
                       <EncabezadoOrdenableVenta
-                        etiqueta="INGRESOS"
+                        etiqueta="INGRESOS (M)"
                         orden={ordenTipos}
                         alAlternar={() => setOrdenTipos((actual) => actual === "desc" ? "asc" : "desc")}
                       />
-                      <th className="numero">UT.</th>
+                      <th className="numero">UTILIDAD (M)</th>
                       <th aria-label="Semáforo de utilidad" />
-                      <th className="numero">%RENTB.</th>
+                      <th className="numero">% UTILIDAD</th>
                       <th aria-label="Semáforo" />
                       <th className="numero">COSTO UNIT. PROM.</th>
                     </tr>
@@ -680,28 +672,28 @@ export function RentabilidadMes() {
             <section className="rentabilidad-mes__panel">
               <div>
                 <h2 className="rentabilidad-mes__titulo-panel">Facturación BIENES</h2>
-                <p className="tenue">La rentabilidad de cada línea se calcula sobre el costo del inventario.</p>
+                <p className="tenue">Ingresos, costos y utilidad en millones de pesos. El % de utilidad de cada línea se calcula sobre el costo del inventario.</p>
               </div>
-              <div className="tabla-envoltorio">
+              <div className="tabla-envoltorio tabla-envoltorio--alta">
                 <table className="tabla tabla--compacta rentabilidad-mes__tabla rentabilidad-mes__tabla--metricas-bienes">
                   <thead>
                     <tr>
                       <th>ESPECIE</th>
                       <th className="numero">Q (KG)</th>
                       <EncabezadoOrdenableVenta
-                        etiqueta="INGRESOS"
+                        etiqueta="INGRESOS (M)"
                         orden={ordenBienes}
                         alAlternar={() => setOrdenBienes((actual) => actual === "desc" ? "asc" : "desc")}
                       />
-                      <th className="numero">UT.</th>
+                      <th className="numero">UTILIDAD (M)</th>
                       <th aria-label="Semáforo" />
-                      <th className="numero">%RENTB.</th>
+                      <th className="numero">% UTILIDAD</th>
                       <th aria-label="Semáforo de rentabilidad" />
                       <th className="numero">COSTO UNIT. PROM.</th>
-                      <th className="numero">COSTO TOTAL LÍNEA</th>
+                      <th className="numero">COSTO TOTAL LÍNEA (M)</th>
                       <th className="numero">COSTO UNITARIO LÍNEA</th>
-                      <th className="numero">UTILIDAD LÍNEA</th>
-                      <th className="numero" title="Utilidad de la línea ÷ costo del inventario">RENTABILIDAD LÍNEA</th>
+                      <th className="numero">UTILIDAD LÍNEA (M)</th>
+                      <th className="numero" title="Utilidad de la línea ÷ costo del inventario">% UTILIDAD LÍNEA</th>
                     </tr>
                   </thead>
                   <tbody>

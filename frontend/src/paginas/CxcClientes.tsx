@@ -2,7 +2,8 @@ import { useMemo, useState } from "react";
 
 import { useCxcClientes } from "@/api/consultasFinanciero";
 import { AvisoError, Cargando, Vacio } from "@/componentes/comunes";
-import { dinero, numero, sumar } from "@/utilidades/formato";
+import { Indicador } from "@/componentes/indicadores";
+import { dinero, numero, porcentaje, sumar } from "@/utilidades/formato";
 
 import "./CxcClientes.css";
 
@@ -94,7 +95,13 @@ function esImporte(columna: string): boolean {
 
 function valorCelda(columna: string, valor: string | null | undefined): string {
   if (!esImporte(columna)) return valor ?? "—";
-  return numero(valor, 1);
+  return numero(valor, 0);
+}
+
+/** `parte / total` en magnitud: SIESA entrega los saldos con signo contable. */
+function razon(parte: string | null, total: string | null): string | null {
+  if (parte === null || total === null || Number(total) === 0) return null;
+  return String(Math.abs(Number(parte)) / Math.abs(Number(total)));
 }
 
 function buscarColumna(columnas: string[], aliases: string[]): string | null {
@@ -177,6 +184,8 @@ export function CxcClientes() {
   const saldoCorriente = sumarImporte(filasFiltradas, columnaCorriente);
   const saldoVencido = sumarImporte(filasFiltradas, columnaVencido);
   const saldoMas90 = sumarImporte(filasFiltradas, columnaMas90);
+  const porcentajeVencido = razon(saldoVencido, saldoTotal);
+  const porcentajeMas90 = razon(saldoMas90, saldoTotal);
 
   function cambiarFiltro(cambiar: () => void) {
     cambiar();
@@ -216,19 +225,23 @@ export function CxcClientes() {
         <button type="button" className="boton boton--pequeno" onClick={() => void consulta.refetch()} disabled={consulta.isFetching}>{consulta.isFetching ? "Actualizando…" : "Actualizar"}</button>
       </form>
 
-      <section className="cxc__resumen" aria-label="Resumen de cartera">
-        {[
-          { etiqueta: "Saldo total CxC", valor: saldoTotal, nota: `${filasFiltradas.length} registros en el corte`, clase: "" },
-          { etiqueta: "Saldo corriente", valor: saldoCorriente, nota: "Aún no vencido", clase: "" },
-          { etiqueta: "Saldo vencido", valor: saldoVencido, nota: "Distribuido por antigüedad", clase: "cxc__valor--aviso" },
-          { etiqueta: "Vencido más de 90 días", valor: saldoMas90, nota: "Requiere seguimiento", clase: "cxc__valor--critico" },
-        ].map((metrica) => (
-          <article className="cxc__metrica" key={metrica.etiqueta}>
-            <span className="cxc__metrica-etiqueta">{metrica.etiqueta}</span>
-            <strong className={`cxc__metrica-valor ${metrica.clase}`}>{metrica.valor === null ? "—" : dinero(metrica.valor, 1)}</strong>
-            <small>{metrica.nota}</small>
-          </article>
-        ))}
+      <section className="rejilla rejilla--indicadores" aria-label="Resumen de cartera">
+        <Indicador etiqueta="Saldo total CxC" valor={dinero(saldoTotal)} tamano="mediano" nota={`${numero(filasFiltradas.length)} registros en el corte`} />
+        <Indicador etiqueta="Saldo corriente" valor={dinero(saldoCorriente)} tamano="mediano" nota="Aún no vencido" />
+        <Indicador
+          etiqueta="Saldo vencido"
+          valor={dinero(saldoVencido)}
+          tamano="mediano"
+          nota={porcentajeVencido !== null ? `${porcentaje(porcentajeVencido)} del saldo total` : "Distribuido por antigüedad"}
+          tono={porcentajeVencido !== null && Number(porcentajeVencido) >= 0.3 ? "peligro" : porcentajeVencido !== null && Number(porcentajeVencido) >= 0.15 ? "aviso" : undefined}
+        />
+        <Indicador
+          etiqueta="Vencido más de 90 días"
+          valor={dinero(saldoMas90)}
+          tamano="mediano"
+          nota={porcentajeMas90 !== null ? `${porcentaje(porcentajeMas90)} del saldo total` : "Requiere seguimiento"}
+          tono={porcentajeMas90 !== null && Number(porcentajeMas90) >= 0.1 ? "peligro" : undefined}
+        />
       </section>
 
       {consulta.isLoading ? <Cargando texto="Consultando saldos CxC en SIESA…" /> : null}
@@ -237,7 +250,7 @@ export function CxcClientes() {
       {!consulta.isLoading && consulta.data && filasFiltradas.length > 0 ? (
         <section className="cxc__tabla-panel" aria-labelledby="cxc-tabla-titulo">
           <header className="cxc__tabla-cabecera">
-            <div><h3 id="cxc-tabla-titulo">Saldos por cliente</h3><p>Valores en COP · un decimal · corte {consulta.data.fecha_corte}</p></div>
+            <div><h3 id="cxc-tabla-titulo">Saldos por cliente</h3><p>Valores en COP, sin decimales, con el signo que entrega SIESA · corte {consulta.data.fecha_corte}</p></div>
             <span className="tenue">{numero(filasFiltradas.length)} resultados</span>
           </header>
           <div className="tabla-envoltorio tabla-envoltorio--alta cxc__tabla-scroll">

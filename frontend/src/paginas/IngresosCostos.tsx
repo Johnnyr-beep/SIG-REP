@@ -298,9 +298,9 @@ export function IngresosCostos() {
               </small>
             </article>
             <article className="ingresos-costos__indicador">
-              <span>% Margen bruto</span>
+              <span>% utilidad bruta</span>
               <strong>{porcentaje(margenBruto)}</strong>
-              <small>Margen: {dineroMillones(ingresos !== null && costos !== null ? ingresos - costos : null)}</small>
+              <small>Utilidad bruta {dineroMillones(ingresos !== null && costos !== null ? ingresos - costos : null)}</small>
             </article>
             <article className="ingresos-costos__indicador">
               <span>Gastos</span>
@@ -316,7 +316,7 @@ export function IngresosCostos() {
             <article className="ingresos-costos__indicador ingresos-costos__indicador--utilidad">
               <span>Utilidad</span>
               <strong>{dineroMillones(utilidad)}</strong>
-              <small>Margen neto {porcentaje(margenNeto)}</small>
+              <small>% utilidad neta {porcentaje(margenNeto)}</small>
             </article>
           </section>
 
@@ -394,7 +394,7 @@ export function IngresosCostos() {
 
           <Tarjeta
             titulo="Ingresos detalle"
-            descripcion="Ingreso: valor y participación sobre el total del mes. Rentab.: margen bruto y porcentaje sobre el ingreso de la línea; se calcula cuando coincide la descripción PUC del costo."
+            descripcion="Ingreso: valor y participación sobre el total del mes. Utilidad: utilidad bruta y porcentaje sobre el ingreso de la línea; se calcula cuando coincide la descripción PUC del costo."
             sinRelleno
           >
             <div className="tabla-envoltorio tabla-envoltorio--alta">
@@ -403,7 +403,7 @@ export function IngresosCostos() {
                 aria-busy={cargando}
               >
                 <caption className="solo-lectores">
-                  Detalle mensual por línea PUC, con ingreso, participación vertical, margen bruto y porcentaje de rentabilidad.
+                  Detalle mensual por línea PUC, con ingreso, participación vertical, utilidad bruta y porcentaje de utilidad.
                 </caption>
                 <thead>
                   <tr>
@@ -424,7 +424,7 @@ export function IngresosCostos() {
                       (_, indice) => (
                       <Fragment key={indice}>
                         <th scope="col" className="numero">Ingreso</th>
-                        <th scope="col" className="numero">Rentab.</th>
+                        <th scope="col" className="numero">Utilidad</th>
                       </Fragment>
                       ),
                     )}

@@ -9,6 +9,7 @@ import type {
   RespuestaRentabilidadDia,
 } from "@/api/tipos";
 import { AvisoError, Cargando, Vacio } from "@/componentes/comunes";
+import { Indicador } from "@/componentes/indicadores";
 import { useMarcaElegida } from "@/marca/ContextoMarca";
 import { TablaRentabilidadCarnes } from "./TablaRentabilidadCarnes";
 
@@ -280,15 +281,14 @@ export function RentabilidadDia() {
 
       {datos?.empresa === "carnes" && datos.lineas_facturadas > 0 ? (
         <>
-          <section className="rentabilidad-mes__indicadores" aria-label="Indicadores de Carnes">
-            <article className="rentabilidad-mes__indicador rentabilidad-mes__indicador--venta">
-              <strong>{millones(datos.venta)}</strong>
-              <span>Vlr Facturado Carnes</span>
-            </article>
-            <article className="rentabilidad-mes__indicador rentabilidad-mes__indicador--rentabilidad">
-              <strong>{porcentaje(datos.rentabilidad)}</strong>
-              <span>%Rent</span>
-            </article>
+          <section className="rejilla rejilla--indicadores" aria-label="Indicadores de Carnes">
+            <Indicador etiqueta="Venta facturada Carnes" valor={millones(datos.venta)} tamano="mediano" nota="Compañías 4, 6 y 7, sin impuesto" />
+            <Indicador
+              etiqueta="% utilidad bruta"
+              valor={porcentaje(datos.rentabilidad)}
+              nota="Utilidad bruta sobre la venta"
+              tono={datos.rentabilidad !== null && Number(datos.rentabilidad) < 0 ? "peligro" : undefined}
+            />
           </section>
           <section className="rentabilidad-mes__graficos-diarios" aria-label="Evolución diaria de Carnes">
             <div className="rentabilidad-mes__grafico-diario">
@@ -306,28 +306,16 @@ export function RentabilidadDia() {
 
       {datos?.empresa === "agropecuaria" && datos.lineas_facturadas > 0 ? (
         <>
-          <section className="rentabilidad-mes__indicadores" aria-label="Indicadores del mes">
-            <article className="rentabilidad-mes__indicador rentabilidad-mes__indicador--venta">
-              <strong>{millones(datos.venta)}</strong>
-              <span>Vlr Facturado</span>
-            </article>
-            <article className="rentabilidad-mes__indicador rentabilidad-mes__indicador--rentabilidad">
-              <strong>{porcentaje(datos.rentabilidad)}</strong>
-              <span>%Rent</span>
-            </article>
-          </section>
-
-          <section className="rentabilidad-mes__especies" aria-label="Indicadores por especie">
-            <article className="rentabilidad-mes__especie-resumen">
-              <strong>{cantidad(datos.canal_cerdo)}</strong>
-              <span>CANALES CERDO</span>
-              <small><strong>{costoKilo(datos.costo_kg_cerdo)}</strong><span>Costo_KG_PROM</span></small>
-            </article>
-            <article className="rentabilidad-mes__especie-resumen">
-              <strong>{cantidad(datos.canal_res)}</strong>
-              <span>CANALES RES</span>
-              <small><strong>{costoKilo(datos.costo_kg_res)}</strong><span>Costo_KG_PROM</span></small>
-            </article>
+          <section className="rejilla rejilla--indicadores" aria-label="Indicadores del mes">
+            <Indicador etiqueta="Venta facturada" valor={millones(datos.venta)} tamano="mediano" nota="Agropecuaria, sin impuesto" />
+            <Indicador
+              etiqueta="% utilidad bruta"
+              valor={porcentaje(datos.rentabilidad)}
+              nota="Utilidad bruta sobre la venta"
+              tono={datos.rentabilidad !== null && Number(datos.rentabilidad) < 0 ? "peligro" : undefined}
+            />
+            <Indicador etiqueta="Canales cerdo" valor={cantidad(datos.canal_cerdo)} nota={`Costo promedio ${costoKilo(datos.costo_kg_cerdo)} por kg`} />
+            <Indicador etiqueta="Canales res" valor={cantidad(datos.canal_res)} nota={`Costo promedio ${costoKilo(datos.costo_kg_res)} por kg`} />
           </section>
 
           <section className="rentabilidad-mes__graficos-diarios" aria-label="Evolución diaria">
@@ -342,7 +330,7 @@ export function RentabilidadDia() {
           </section>
 
           <TablaMatriz
-            titulo="Total Fact Agropecuaria"
+            titulo="Facturación total Agropecuaria"
             filas={filasDeBienes(datos.especies_bienes)}
             dias={dias}
             total={totalBienes}

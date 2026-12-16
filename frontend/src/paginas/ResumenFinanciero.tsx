@@ -10,22 +10,6 @@
 
 import { Fragment, useMemo, useState } from "react";
 import {
-  Bar,
-  BarChart,
-  CartesianGrid,
-  Cell,
-  Legend,
-  Line,
-  LineChart,
-  Pie,
-  PieChart,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from "recharts";
-
-import {
   useBalanceGeneral,
   useDetalleCuentasVivo,
   useEstadoResultados,
@@ -36,6 +20,8 @@ import {
   useSituacionFinancieraVivo,
 } from "@/api/consultasFinanciero";
 import { AvisoError, Cargando, Tarjeta, Vacio } from "@/componentes/comunes";
+import { BarrasRanking, ColumnasComparadas } from "@/componentes/graficos";
+import type { ColumnaComparada, FilaRanking } from "@/componentes/graficos";
 import { Indicador } from "@/componentes/indicadores";
 import { dinero, dineroCorto, numero, porcentaje } from "@/utilidades/formato";
 
@@ -112,15 +98,17 @@ const COLOR_POR_EMPRESA: Record<ClaveEmpresa, string> = {
   "8": "#5b4b73",
 };
 
-/** Color por clase PUC en el gráfico de composición en vivo. */
-const COLOR_POR_CLASE: Record<string, string> = {
-  Ingresos: "var(--exito)",
-  Costos: "var(--aviso)",
-  Gastos: "var(--peligro)",
-  Activo: "var(--acento)",
-  Pasivo: "var(--peligro)",
-  Patrimonio: "var(--info)",
-};
+/** Ingresos, costos y gastos como filas de ranking, con su peso sobre los ingresos. */
+function filasResultado(
+  datos: { ingresos: string; costos: string; gastos: string } | undefined,
+): FilaRanking[] {
+  if (!datos) return [];
+  return [
+    { clave: "ingresos", etiqueta: "Ingresos", valor: datos.ingresos, participacion: "1" },
+    { clave: "costos", etiqueta: "Costos", valor: datos.costos, participacion: participacion(datos.costos, datos.ingresos) },
+    { clave: "gastos", etiqueta: "Gastos", valor: datos.gastos, participacion: participacion(datos.gastos, datos.ingresos) },
+  ];
+}
 
 /** Participación de `actual` sobre `base` (análisis vertical). */
 function participacion(actual: string | null, base: string | null): string | null {
@@ -164,32 +152,19 @@ export function ResumenFinanciero() {
   const cargando = balance.isLoading || resultados.isLoading || indicadores.isLoading;
   const error = balance.error ?? resultados.error ?? indicadores.error;
 
-  const datosResultados = resultados.data
-    ? [
-        { nombre: "Ingresos", valor: Number(resultados.data.ingresos) },
-        { nombre: "Costos", valor: Number(resultados.data.costos) },
-        { nombre: "Gastos", valor: Number(resultados.data.gastos) },
-      ]
-    : [];
-
-  const datosResultadosVivo = resultadosVivo.data
-    ? [
-        { nombre: "Ingresos", valor: Number(resultadosVivo.data.ingresos) },
-        { nombre: "Costos", valor: Number(resultadosVivo.data.costos) },
-        { nombre: "Gastos", valor: Number(resultadosVivo.data.gastos) },
-      ]
-    : [];
+  const datosResultados = filasResultado(resultados.data);
+  const datosResultadosVivo = filasResultado(resultadosVivo.data);
 
   // Composición del mes por subgrupo PUC, la misma agrupación que el reporte
   // sumarizado nativo de SIESA. Las diez más grandes en magnitud: con
   // cientos de subgrupos posibles, el resto son ruido en una barra horizontal.
-  const datosSituacionVivo = (situacionVivo.data?.filas ?? [])
+  const datosSituacionVivo: FilaRanking[] = (situacionVivo.data?.filas ?? [])
     .map((fila) => ({
-      nombre: `${fila.subgrupo} (${fila.clase})`,
-      valor: Number(fila.monto),
-      color: COLOR_POR_CLASE[fila.clase] ?? "var(--texto-suave)",
+      clave: `${fila.clase}·${fila.grupo}·${fila.subgrupo}`,
+      etiqueta: `${fila.subgrupo} (${fila.clase})`,
+      valor: String(Math.abs(Number(fila.monto))),
     }))
-    .sort((a, b) => Math.abs(b.valor) - Math.abs(a.valor))
+    .sort((a, b) => Number(b.valor) - Number(a.valor))
     .slice(0, 10);
 
   const filasDetalleVivo = detalleVivo.data?.filas ?? [];
@@ -235,18 +210,26 @@ export function ResumenFinanciero() {
   // Estructura de financiación: de qué está hecho el activo, pasivo o
   // patrimonio. En magnitud absoluta a propósito —la torta reparte peso, no
   // signo— con el descuadre ya avisado aparte, arriba.
-  const datosFinanciamiento = balance.data
+  const activoAbsoluto = balance.data ? Math.abs(Number(balance.data.activo)) : 0;
+  const datosFinanciamiento: FilaRanking[] = balance.data
     ? [
-        { nombre: "Pasivo", valor: Math.abs(Number(balance.data.pasivo)), color: "var(--peligro)" },
-        { nombre: "Patrimonio", valor: Math.abs(Number(balance.data.patrimonio)), color: "var(--acento)" },
+        { clave: "pasivo", etiqueta: "Pasivo", valor: String(Math.abs(Number(balance.data.pasivo))), participacion: participacion(balance.data.pasivo, balance.data.activo) },
+        { clave: "patrimonio", etiqueta: "Patrimonio", valor: String(Math.abs(Number(balance.data.patrimonio))), participacion: participacion(balance.data.patrimonio, balance.data.activo) },
       ]
     : [];
 
-  const datosTendencia = periodosSerie.map((p, indice) => ({
-    periodo: mesCortoDePeriodo(p),
-    ingresos: serie[indice]?.data ? Number(serie[indice]?.data?.ingresos) : null,
-    utilidad_neta: serie[indice]?.data ? Number(serie[indice]?.data?.utilidad_neta) : null,
-  }));
+  // Ingresos frente a costos + gastos por mes: la distancia entre las dos
+  // columnas es la utilidad neta, y las dos series son positivas, que es lo
+  // que el gráfico de columnas sabe dibujar.
+  const datosTendencia: ColumnaComparada[] = periodosSerie.map((p, indice) => {
+    const mes = serie[indice]?.data;
+    return {
+      clave: p,
+      etiqueta: mesCortoDePeriodo(p),
+      valor: mes ? mes.ingresos : null,
+      referencia: mes ? String(Number(mes.costos) + Number(mes.gastos)) : null,
+    };
+  });
   const serieCargando = serie.some((consulta) => consulta.isLoading);
 
   // Análisis vertical y horizontal: el mes elegido es el último punto de la
@@ -416,7 +399,7 @@ export function ResumenFinanciero() {
                 nota="Pasivo / activo"
               />
               <Indicador
-                etiqueta="Margen neto"
+                etiqueta="% utilidad neta"
                 valor={porcentaje(indicadores.data.margen_neto)}
                 nota="Utilidad neta / ingresos"
               />
@@ -433,60 +416,18 @@ export function ResumenFinanciero() {
             {resultadosVivo.isLoading ? (
               <Cargando texto="Cargando…" />
             ) : (
-              <ResponsiveContainer width="100%" height={260}>
-                <BarChart data={datosResultadosVivo}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="var(--borde)" />
-                  <XAxis dataKey="nombre" stroke="var(--texto-suave)" fontSize={12} />
-                  <YAxis
-                    stroke="var(--texto-suave)"
-                    fontSize={12}
-                    tickFormatter={(v) => dineroCorto(String(v))}
-                    width={70}
-                  />
-                  <Tooltip
-                    formatter={(v) => dinero(String(v ?? 0))}
-                    contentStyle={{ background: "var(--superficie)", border: "1px solid var(--borde)" }}
-                  />
-                  <Bar dataKey="valor" fill="var(--acento)" radius={[4, 4, 0, 0]} />
-                </BarChart>
-              </ResponsiveContainer>
+              <BarrasRanking filas={datosResultadosVivo} formatear={dinero} titulo="Ingresos, costos y gastos del período" />
             )}
           </Tarjeta>
 
           <Tarjeta
             titulo="Composición del mes por subgrupo — en vivo"
-            descripcion="Los diez subgrupos PUC más grandes del mes, tal como los agrupa el reporte sumarizado de SIESA."
+            descripcion="Los diez subgrupos PUC más grandes del mes, en magnitud, tal como los agrupa el reporte sumarizado de SIESA."
           >
             {situacionVivo.isLoading ? (
               <Cargando texto="Cargando…" />
             ) : datosSituacionVivo.length === 0 ? null : (
-              <ResponsiveContainer width="100%" height={360}>
-                <BarChart data={datosSituacionVivo} layout="vertical" margin={{ left: 24 }}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="var(--borde)" />
-                  <XAxis
-                    type="number"
-                    stroke="var(--texto-suave)"
-                    fontSize={12}
-                    tickFormatter={(v) => dineroCorto(String(v))}
-                  />
-                  <YAxis
-                    dataKey="nombre"
-                    type="category"
-                    stroke="var(--texto-suave)"
-                    fontSize={11}
-                    width={220}
-                  />
-                  <Tooltip
-                    formatter={(v) => dinero(String(v ?? 0))}
-                    contentStyle={{ background: "var(--superficie)", border: "1px solid var(--borde)" }}
-                  />
-                  <Bar dataKey="valor" radius={[0, 4, 4, 0]}>
-                    {datosSituacionVivo.map((entrada) => (
-                      <Cell key={entrada.nombre} fill={entrada.color} />
-                    ))}
-                  </Bar>
-                </BarChart>
-              </ResponsiveContainer>
+              <BarrasRanking filas={datosSituacionVivo} formatear={dinero} titulo="Subgrupos PUC con mayor movimiento del mes" numerado />
             )}
           </Tarjeta>
 
@@ -650,15 +591,7 @@ export function ResumenFinanciero() {
           {resultados.isLoading ? (
             <Cargando texto="Cargando…" />
           ) : (
-            <ResponsiveContainer width="100%" height={260}>
-              <BarChart data={datosResultados}>
-                <CartesianGrid strokeDasharray="3 3" stroke="var(--borde)" />
-                <XAxis dataKey="nombre" stroke="var(--texto-suave)" fontSize={12} />
-                <YAxis stroke="var(--texto-suave)" fontSize={12} tickFormatter={(v) => dineroCorto(String(v))} width={70} />
-                <Tooltip formatter={(v) => dinero(String(v ?? 0))} contentStyle={{ background: "var(--superficie)", border: "1px solid var(--borde)" }} />
-                <Bar dataKey="valor" fill="var(--acento)" radius={[4, 4, 0, 0]} />
-              </BarChart>
-            </ResponsiveContainer>
+            <BarrasRanking filas={datosResultados} formatear={dinero} titulo="Ingresos, costos y gastos del período" />
           )}
         </Tarjeta>
 
@@ -669,46 +602,31 @@ export function ResumenFinanciero() {
           {balance.isLoading ? (
             <Cargando texto="Cargando…" />
           ) : (
-            <ResponsiveContainer width="100%" height={260}>
-              <PieChart>
-                <Pie
-                  data={datosFinanciamiento}
-                  dataKey="valor"
-                  nameKey="nombre"
-                  innerRadius={60}
-                  outerRadius={90}
-                  paddingAngle={2}
-                >
-                  {datosFinanciamiento.map((entrada) => (
-                    <Cell key={entrada.nombre} fill={entrada.color} />
-                  ))}
-                </Pie>
-                <Tooltip formatter={(v) => dinero(String(v ?? 0))} contentStyle={{ background: "var(--superficie)", border: "1px solid var(--borde)" }} />
-                <Legend />
-              </PieChart>
-            </ResponsiveContainer>
+            <>
+              <BarrasRanking filas={datosFinanciamiento} formatear={dinero} titulo="Pasivo y patrimonio sobre el activo" />
+              <p className="tenue">Participación sobre un activo de {dinero(String(activoAbsoluto))}, en magnitud.</p>
+            </>
           )}
         </Tarjeta>
       </div>
 
       <Tarjeta
         titulo="Tendencia de los últimos 6 meses"
-        descripcion="Ingresos y utilidad neta, mes a mes."
+        descripcion="Ingresos frente a costos más gastos, mes a mes; la diferencia entre las dos columnas es la utilidad neta."
       >
         {serieCargando ? (
           <Cargando texto="Cargando la tendencia…" />
         ) : (
-          <ResponsiveContainer width="100%" height={280}>
-            <LineChart data={datosTendencia}>
-              <CartesianGrid strokeDasharray="3 3" stroke="var(--borde)" />
-              <XAxis dataKey="periodo" stroke="var(--texto-suave)" fontSize={12} />
-              <YAxis stroke="var(--texto-suave)" fontSize={12} tickFormatter={(v) => dineroCorto(String(v))} width={70} />
-              <Tooltip formatter={(v) => dinero(String(v ?? 0))} contentStyle={{ background: "var(--superficie)", border: "1px solid var(--borde)" }} />
-              <Legend />
-              <Line type="monotone" dataKey="ingresos" name="Ingresos" stroke="var(--acento)" strokeWidth={2.5} dot connectNulls />
-              <Line type="monotone" dataKey="utilidad_neta" name="Utilidad neta" stroke="var(--exito)" strokeWidth={2.5} dot connectNulls />
-            </LineChart>
-          </ResponsiveContainer>
+          <ColumnasComparadas
+            columnas={datosTendencia}
+            titulo="Ingresos y egresos de los últimos seis meses"
+            formatear={dinero}
+            etiquetaValor="Ingresos"
+            etiquetaReferencia="Costos + gastos"
+            notaSinReferencia=""
+            mostrarValores
+            formatearCifra={(valor) => dineroCorto(valor)}
+          />
         )}
       </Tarjeta>
         </>
