@@ -11,6 +11,9 @@ líneas que no son ninguna de las cuatro dimensiones del presupuesto:
 | Negocios especiales  | Bienes de Planta de Juan Sierra (Éxito, PriceSmart…)         |
 | Montería             | Toda la facturación del centro 302                           |
 
+Lo que SIESA no tipifica como servicio cuenta como bien de su vendedor, así que
+la suma de las líneas es la venta acumulada del tablero.
+
 Distribución = Gerencia + Oficina; Gran total = Distribución + Servicios;
 Total Planta = Gran total + Negocios especiales; Gran total compañía = Total
 Planta + Montería. El presupuesto de cada línea es la captura ejecutiva de
@@ -175,7 +178,7 @@ class AgroLineasNegocioService:
         oficina = _patrones(self._settings.agro_lineas_vendedores_oficina)
         especiales = _patrones(self._settings.agro_lineas_vendedores_especiales)
 
-        venta_por_linea, sin_clasificar = self._clasificar_venta(
+        venta_por_linea = self._clasificar_venta(
             periodo.id, corte, catalogo, id_monteria, oficina, especiales
         )
 
@@ -240,7 +243,6 @@ class AgroLineasNegocioService:
             dias_habiles_monteria=dias_monteria.dias_habiles if dias_monteria else None,
             dias_trabajados_monteria=dias_monteria.dias_trabajados if dias_monteria else None,
             lineas=lineas,
-            venta_sin_clasificar=sin_clasificar.quantize(CENTAVO),
             umbral_meta=umbral_meta,
             umbral_riesgo=umbral_riesgo,
         )
@@ -253,13 +255,15 @@ class AgroLineasNegocioService:
         id_monteria: int | None,
         oficina: tuple[frozenset[str], ...],
         especiales: tuple[frozenset[str], ...],
-    ) -> tuple[dict[str, Decimal], Decimal]:
-        """Venta sin IVA del corte por línea base, más lo que no cae en ninguna.
+    ) -> dict[str, Decimal]:
+        """Venta sin IVA del corte por línea base. **Toda** la venta cae en una.
 
         El orden de las reglas importa y es el de la hoja: primero el centro
-        (Montería se lleva todo lo suyo), luego el tipo de ítem (servicio),
-        luego el vendedor (oficina, especiales) y el resto de bienes es
-        Gerencia comercial. Lo que no es bien ni servicio queda sin clasificar.
+        (Montería se lleva todo lo suyo), luego el tipo de ítem (servicio) y
+        por último el vendedor (especiales, oficina, y el resto es Gerencia
+        comercial). Lo que SIESA no tipifica como servicio se trata como bien
+        —una caja de cartón vendida por una comercial es venta de su línea—,
+        así que el gran total de la compañía es la venta acumulada del tablero.
         """
         consulta = (
             select(
@@ -278,20 +282,16 @@ class AgroLineasNegocioService:
             )
         )
         venta: dict[str, Decimal] = {}
-        sin_clasificar = CERO
         for centro_id, tipo_item_id, vendedor_id, total in self._sesion.execute(consulta):
             monto = Decimal(total or 0)
             if id_monteria is not None and centro_id == id_monteria:
-                clave: str | None = "monteria"
+                clave = "monteria"
             else:
                 clave = self._clasificar_planta(
                     catalogo.get(tipo_item_id), catalogo.get(vendedor_id), oficina, especiales
                 )
-            if clave is None:
-                sin_clasificar += monto
-                continue
             venta[clave] = venta.get(clave, CERO) + monto
-        return venta, sin_clasificar
+        return venta
 
     @staticmethod
     def _clasificar_planta(
@@ -299,12 +299,10 @@ class AgroLineasNegocioService:
         vendedor: AgroDimension | None,
         oficina: tuple[frozenset[str], ...],
         especiales: tuple[frozenset[str], ...],
-    ) -> str | None:
+    ) -> str:
         nombre_tipo = sin_acentos(tipo_item.nombre if tipo_item else "").upper()
         if "SERVICIO" in nombre_tipo:
             return "servicios"
-        if "BIEN" not in nombre_tipo:
-            return None
         nombre_vendedor = vendedor.nombre if vendedor else None
         if coincide_vendedor(nombre_vendedor, especiales):
             return "negocios_especiales"

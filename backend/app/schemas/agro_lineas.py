@@ -52,10 +52,8 @@ class CumplimientoLineasSalida(EsquemaBase):
     ideal: DecimalStr | None = None
     dias_habiles_monteria: DecimalStr | None = None
     dias_trabajados_monteria: DecimalStr | None = None
+    #: La suma de las líneas base es toda la venta del corte: el gran total de
+    #: la compañía coincide con la venta acumulada del tablero.
     lineas: list[LineaNegocioSalida] = Field(default_factory=list)
-    #: Venta del corte que no cae en ninguna línea (tipo de ítem sin
-    #: clasificar en Planta). Se publica para que el gran total se pueda
-    #: conciliar con la venta acumulada del tablero.
-    venta_sin_clasificar: DecimalStr
     umbral_meta: DecimalStr
     umbral_riesgo: DecimalStr

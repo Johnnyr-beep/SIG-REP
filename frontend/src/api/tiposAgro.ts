@@ -1090,7 +1090,6 @@ export interface CumplimientoLineas {
   dias_habiles_monteria: string | null;
   dias_trabajados_monteria: string | null;
   lineas: LineaNegocio[];
-  venta_sin_clasificar: string;
   umbral_meta: string;
   umbral_riesgo: string;
 }

@@ -141,7 +141,6 @@ export function CumplimientoLineasAgro({
   acciones?: ReactNode;
 }) {
   const sinPresupuesto = datos.lineas.every((linea) => Number(linea.presupuesto) === 0);
-  const sinClasificar = Number(datos.venta_sin_clasificar);
   const umbralMeta = porcentaje(datos.umbral_meta, 0);
   const umbralRiesgo = porcentaje(datos.umbral_riesgo, 0);
   const mes = periodo.slice(5, 7);
@@ -212,7 +211,6 @@ export function CumplimientoLineasAgro({
         <span className="lineas__leyenda-nota">
           La marca │ en la barra de cumplimiento es el ideal del período ({porcentaje(datos.ideal, 0)}). Proy. $ = venta ÷
           días transcurridos × días hábiles del centro.
-          {sinClasificar > 0 ? ` Fuera de las líneas: ${dinero(datos.venta_sin_clasificar)} sin tipo de ítem.` : ""}
         </span>
       </p>
     </Tarjeta>

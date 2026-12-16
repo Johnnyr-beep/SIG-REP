@@ -844,8 +844,7 @@ estos cálculos suma las cuatro dimensiones alternativas de
 ```
 GET /agro/cumplimiento-lineas?periodo=2026-12[&hasta=2026-12-16]
   -> {periodo, fecha_corte, dias_habiles, dias_trabajados, ideal,
-      dias_habiles_monteria, dias_trabajados_monteria, venta_sin_clasificar,
-      umbral_meta, umbral_riesgo,
+      dias_habiles_monteria, dias_trabajados_monteria, umbral_meta, umbral_riesgo,
       lineas: [{clave, nombre, descripcion, es_total, presupuesto, venta,
                 cumplimiento, proyeccion, proyeccion_porcentaje, estado, enlace}]}
 GET /agro/exportar/cumplimiento-lineas?periodo=&hasta=   (PERMISO_AGRO_DESCARGAR_RESUMEN)
@@ -865,14 +864,15 @@ línea a línea. Sin captura, todas las líneas salen con presupuesto 0 y
 **Venta** (sin IVA, al corte, sin impuesto ni obsequios), clasificada en este
 orden: todo lo del centro `SIGREP_AGRO_LINEAS_CENTRO_MONTERIA` (`302`) es
 `monteria`; en Planta, el tipo de ítem SERVICIOS es `servicios` sea quien sea
-el vendedor; los BIENES de los vendedores `SIGREP_AGRO_LINEAS_VENDEDORES_ESPECIALES`
-(`JUAN SIERRA`) son `negocios_especiales`; los BIENES de
+el vendedor; lo demás de Planta va por vendedor: `SIGREP_AGRO_LINEAS_VENDEDORES_ESPECIALES`
+(`JUAN SIERRA`) es `negocios_especiales`,
 `SIGREP_AGRO_LINEAS_VENDEDORES_OFICINA` (`AGROPECUARIA SANTACRUZ;BELKYS;BELKIS;INVERSIONES SERRANO`)
-son `oficina`; el resto de BIENES es `gerencia_comercial`. Los vendedores se
-comparan por palabras, sin tildes ni orden (`JUAN SIERRA` casa con
-`SIERRA GONZALEZ JUAN FERNANDO`). Lo que no es bien ni servicio queda fuera y
-se publica en `venta_sin_clasificar` para conciliar con la venta acumulada del
-tablero. Comprobado contra la hoja de diciembre de 2026: Servicios
+es `oficina` y el resto es `gerencia_comercial`. Lo que SIESA no tipifica como
+servicio cuenta como bien de su vendedor (una caja de cartón vendida por una
+comercial), así que **la suma de las líneas es la venta acumulada del
+tablero**. Los vendedores se comparan por palabras, sin tildes ni orden
+(`JUAN SIERRA` casa con `SIERRA GONZALEZ JUAN FERNANDO`). Comprobado contra la
+hoja de diciembre de 2026: Servicios
 (1 189 313 442) y Montería (616 408 860) coinciden al peso; Oficina
 (78 M de Olímpica + 90 M de Belkys ≈ 161 M) y Gerencia, a la fecha de la hoja.
 

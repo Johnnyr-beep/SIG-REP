@@ -138,12 +138,6 @@ def exportar_cumplimiento_lineas(datos: CumplimientoLineasSalida) -> bytes:
             for columna in range(1, len(encabezados) + 1):
                 hoja.cell(row=numero_fila, column=columna).font = Font(bold=True)
 
-    if datos.venta_sin_clasificar:
-        hoja.append([])
-        hoja.append(
-            ["Venta sin clasificar (fuera de las líneas)", "", "", datos.venta_sin_clasificar]
-        )
-        hoja.cell(row=hoja.max_row, column=4).number_format = _FORMATO_MONEDA
     return _cerrar(libro, hoja, columnas=len(encabezados))
 
 

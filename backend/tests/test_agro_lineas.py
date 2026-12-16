@@ -89,6 +89,7 @@ def _escenario(sesion) -> dict[str, AgroDimension]:
     venta("planta", "bienes", "belkys", 2, "60")
     venta("planta", "servicios", "agro", 1, "500")
     venta("planta", "servicios", "sierra", 2, "700")
+    # Sin tipo de ítem (una caja de cartón): cuenta como bien de su vendedor.
     venta("planta", "sin_clasificar", "leon", 2, "9")
     # Montería se lleva todo lo suyo, bienes y servicios, de cualquier vendedor.
     venta("monteria", "bienes", "leon", 1, "600")
@@ -155,12 +156,12 @@ def test_cumplimiento_lineas_clasifica_venta_y_proyecta_por_centro(sesion) -> No
     assert salida.dias_habiles_monteria == Decimal("20")
 
     gerencia = por_clave["gerencia_comercial"]
-    assert gerencia.venta == Decimal("3000.00")
+    assert gerencia.venta == Decimal("3009.00")
     assert gerencia.presupuesto == Decimal("7000.00")
-    assert gerencia.cumplimiento == Decimal("0.4286")
-    # 3000 / 11 × 22 = 6000 → 85,7 % del presupuesto: en riesgo.
-    assert gerencia.proyeccion == Decimal("6000.00")
-    assert gerencia.proyeccion_porcentaje == Decimal("0.8571")
+    assert gerencia.cumplimiento == Decimal("0.4299")
+    # 3009 / 11 × 22 = 6018 → 86 % del presupuesto: en riesgo.
+    assert gerencia.proyeccion == Decimal("6018.00")
+    assert gerencia.proyeccion_porcentaje == Decimal("0.8597")
     assert gerencia.estado == "en_riesgo"
     assert gerencia.enlace == "/agro?por=vendedor"
 
@@ -181,18 +182,16 @@ def test_cumplimiento_lineas_clasifica_venta_y_proyecta_por_centro(sesion) -> No
     distribucion = por_clave["distribucion"]
     assert distribucion.es_total is True
     assert distribucion.presupuesto == Decimal("7400.00")
-    assert distribucion.venta == Decimal("3160.00")
-    assert distribucion.proyeccion == Decimal("6320.00")
-    assert por_clave["gran_total"].venta == Decimal("4360.00")
-    assert por_clave["total_planta"].venta == Decimal("5560.00")
+    assert distribucion.venta == Decimal("3169.00")
+    assert distribucion.proyeccion == Decimal("6338.00")
+    assert por_clave["gran_total"].venta == Decimal("4369.00")
+    assert por_clave["total_planta"].venta == Decimal("5569.00")
     compania = por_clave["gran_total_compania"]
     assert compania.presupuesto == Decimal("15300.00")
-    assert compania.venta == Decimal("6180.00")
-    assert compania.proyeccion == Decimal("12360.00")
-    assert compania.cumplimiento == Decimal("0.4039")
-
-    # Lo que no es bien ni servicio queda fuera y se publica para conciliar.
-    assert salida.venta_sin_clasificar == Decimal("9.00")
+    # Toda la venta del corte cae en una línea: la compañía es la venta acumulada.
+    assert compania.venta == Decimal("6189.00")
+    assert compania.proyeccion == Decimal("12378.00")
+    assert compania.cumplimiento == Decimal("0.4045")
 
 
 def test_cumplimiento_lineas_sin_presupuesto_ni_calendario(sesion) -> None:
@@ -221,7 +220,7 @@ def test_api_cumplimiento_lineas_y_exportacion(cliente_http, admin, sesion) -> N
     assert cuerpo["periodo"] == PERIODO
     assert cuerpo["umbral_meta"] == "0.95"
     assert cuerpo["lineas"][-1]["clave"] == "gran_total_compania"
-    assert cuerpo["lineas"][-1]["venta"] == "6180.00"
+    assert cuerpo["lineas"][-1]["venta"] == "6189.00"
 
     excel = cliente_http.get(
         "/api/v1/agro/exportar/cumplimiento-lineas",
