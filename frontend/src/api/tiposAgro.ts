@@ -1035,6 +1035,11 @@ export interface ResumenEjecutivoPresupuesto {
   servicios: string;
   gran_total: string;
   negocios_especiales: string;
+  /** Gran total + Negocios especiales. */
+  total_planta: string;
+  monteria: string;
+  /** Total Planta + Montería. */
+  gran_total_compania: string;
   anio: number;
   total_ppto_anual: string;
   meses_con_presupuesto: number;
@@ -1045,6 +1050,49 @@ export interface EntradaPresupuestoEjecutivo {
   oficina: string;
   servicios: string;
   negocios_especiales: string;
+  monteria: string;
+}
+
+export type EstadoLineaNegocio = "en_meta" | "en_riesgo" | "atrasado" | "sin_presupuesto";
+
+export type ClaveLineaNegocio =
+  | "gerencia_comercial"
+  | "oficina"
+  | "distribucion"
+  | "servicios"
+  | "gran_total"
+  | "negocios_especiales"
+  | "total_planta"
+  | "monteria"
+  | "gran_total_compania";
+
+/** Una fila de la tabla ejecutiva del negocio, con su venta del corte. */
+export interface LineaNegocio {
+  clave: ClaveLineaNegocio;
+  nombre: string;
+  descripcion: string;
+  es_total: boolean;
+  presupuesto: string;
+  venta: string;
+  cumplimiento: string | null;
+  proyeccion: string | null;
+  proyeccion_porcentaje: string | null;
+  estado: EstadoLineaNegocio;
+  enlace: string | null;
+}
+
+export interface CumplimientoLineas {
+  periodo: string;
+  fecha_corte: string;
+  dias_habiles: string | null;
+  dias_trabajados: string | null;
+  ideal: string | null;
+  dias_habiles_monteria: string | null;
+  dias_trabajados_monteria: string | null;
+  lineas: LineaNegocio[];
+  venta_sin_clasificar: string;
+  umbral_meta: string;
+  umbral_riesgo: string;
 }
 
 /**

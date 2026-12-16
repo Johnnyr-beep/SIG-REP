@@ -167,11 +167,13 @@ class AgroPresupuestoMensualService:
     ) -> ResumenEjecutivoPresupuestoSalida:
         """Usa captura directa si existe; de lo contrario deriva el legado."""
         captura = self._fila_ejecutivo(periodo)
+        monteria = CERO
         if captura is not None:
             gerencia_comercial = Decimal(captura.gerencia_comercial)
             total_oficina = Decimal(captura.oficina)
             servicios = Decimal(captura.servicios)
             negocios_especiales = Decimal(captura.negocios_especiales)
+            monteria = Decimal(captura.monteria)
         else:
             por_bloque = {bloque.bloque: bloque for bloque in bloques}
             comercial = por_bloque["commercial"]
@@ -195,6 +197,7 @@ class AgroPresupuestoMensualService:
 
         distribucion = gerencia_comercial + total_oficina
         gran_total = distribucion + servicios
+        total_planta = gran_total + negocios_especiales
 
         total_anual, meses_con_presupuesto = self._total_anual(periodo.anio)
 
@@ -205,6 +208,9 @@ class AgroPresupuestoMensualService:
             servicios=servicios,
             gran_total=gran_total,
             negocios_especiales=negocios_especiales,
+            total_planta=total_planta,
+            monteria=monteria,
+            gran_total_compania=total_planta + monteria,
             anio=periodo.anio,
             total_ppto_anual=total_anual,
             meses_con_presupuesto=meses_con_presupuesto,
@@ -230,6 +236,7 @@ class AgroPresupuestoMensualService:
         fila.oficina = datos.oficina
         fila.servicios = datos.servicios
         fila.negocios_especiales = datos.negocios_especiales
+        fila.monteria = datos.monteria
         fila.actualizado_por_id = usuario.id if usuario else None
         self._sesion.flush()
 
@@ -320,6 +327,7 @@ class AgroPresupuestoMensualService:
                 + Decimal(fila.oficina)
                 + Decimal(fila.servicios)
                 + Decimal(fila.negocios_especiales)
+                + Decimal(fila.monteria)
                 for fila in capturas
             ),
             start=CERO,

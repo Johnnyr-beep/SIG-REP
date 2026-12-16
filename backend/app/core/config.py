@@ -407,6 +407,29 @@ class Settings(BaseSettings):
     #: partir de la cual la fila se marca para revisión.
     agro_costos_umbral_alerta: float = Field(default=0.15, ge=0, le=5)
 
+    # ── Agropecuaria · cumplimiento por línea de negocio ─────────────────────
+    #
+    # La tabla ejecutiva del negocio reparte la venta de Planta en líneas por
+    # **vendedor** y **tipo de ítem**, y deja Montería aparte por centro. Los
+    # nombres se comparan por palabras, sin tildes ni mayúsculas: `JUAN SIERRA`
+    # casa con `SIERRA GONZALEZ JUAN FERNANDO`. Varios patrones van separados
+    # por `;`. Comprobado contra diciembre de 2026: Oficina = bienes de estos
+    # tres vendedores ($161 M), Servicios = todo servicio de Planta ($1 189 M).
+
+    #: Vendedores cuya venta de bienes es la línea «Oficina».
+    agro_lineas_vendedores_oficina: str = Field(
+        default="AGROPECUARIA SANTACRUZ;BELKYS;BELKIS;INVERSIONES SERRANO"
+    )
+    #: Vendedores cuya venta de bienes es la línea «Negocios especiales».
+    agro_lineas_vendedores_especiales: str = Field(default="JUAN SIERRA")
+    #: Centro de operación de la línea «Montería».
+    agro_lineas_centro_monteria: str = Field(default="302", min_length=1, max_length=10)
+    #: Umbrales del semáforo sobre la proyección al cierre / presupuesto:
+    #: en meta desde `agro_lineas_umbral_meta`, en riesgo desde
+    #: `agro_lineas_umbral_riesgo`, atrasado por debajo.
+    agro_lineas_umbral_meta: float = Field(default=0.95, ge=0, le=2)
+    agro_lineas_umbral_riesgo: float = Field(default=0.65, ge=0, le=2)
+
     @property
     def agro_bodegas_por_centro(self) -> dict[str, str]:
         """`{'301': '30103', '302': '30202'}` a partir de `agro_costos_bodegas`."""

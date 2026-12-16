@@ -21,6 +21,7 @@ import { useSearchParams } from "react-router-dom";
 import {
   useExportarAgro,
   useCruceAgro,
+  useCumplimientoLineasAgro,
   useResumenAgro,
   useSerieMensualAgro,
   useVentasComercialesAgro,
@@ -28,6 +29,7 @@ import {
 import type { IndicadoresAgro } from "@/api/tiposAgro";
 import { AvisoError, Cargando, Tarjeta, Vacio } from "@/componentes/comunes";
 import { useAuth } from "@/auth/ContextoAuth";
+import { CumplimientoLineasAgro } from "@/componentes/CumplimientoLineasAgro";
 import { Indicador, Semaforo, notaComparativa } from "@/componentes/indicadores";
 import {
   BarraContraIdeal,
@@ -124,6 +126,9 @@ export function ResumenAgro() {
     "centro_operacion",
     { hasta: filtros.hasta, centro: filtros.centro },
   );
+  // Las líneas de negocio no entienden el filtro de centro: Montería es una de
+  // ellas, así que se piden siempre para la compañía entera.
+  const lineas = useCumplimientoLineasAgro(filtros.periodo, filtros.hasta);
 
   const exportar = useExportarAgro();
 
@@ -286,6 +291,29 @@ export function ResumenAgro() {
             enKilos={consolidadoKilos}
             sujeto={opcion.singular}
           />
+
+          <AvisoError error={lineas.error} />
+          {lineas.data ? (
+            <CumplimientoLineasAgro
+              datos={lineas.data}
+              periodo={filtros.periodo}
+              hasta={filtros.hasta}
+              acciones={
+                !granular || tienePermiso("PERMISO_AGRO_DESCARGAR_RESUMEN") ? (
+                  <button
+                    type="button"
+                    className="boton boton--pequeno boton--exportar"
+                    onClick={() => exportar.mutate({ reporte: "cumplimiento-lineas", filtros: filtrosAgro })}
+                    disabled={exportar.isPending}
+                  >
+                    {exportar.isPending ? "Generando…" : "Excel"}
+                  </button>
+                ) : null
+              }
+            />
+          ) : lineas.isLoading ? (
+            <Cargando texto="Repartiendo la venta por línea de negocio…" />
+          ) : null}
 
           <div className="rejilla rejilla--panel">
             <Tarjeta

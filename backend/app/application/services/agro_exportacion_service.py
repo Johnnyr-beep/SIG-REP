@@ -38,6 +38,7 @@ from app.schemas.agro import (
     RespuestaResumenAgro,
     RespuestaVentaDiariaAgro,
 )
+from app.schemas.agro_lineas import CumplimientoLineasSalida
 
 #: El orden es el de `IndicadoresAgro`, y se mantiene: la hoja y el esquema se
 #: leen en paralelo cuando alguien tiene que comprobar una cifra.
@@ -83,6 +84,67 @@ def exportar_resumen(datos: RespuestaResumenAgro) -> bytes:
 
     _conciliacion(hoja, datos.parametros_calculo)
     return _cerrar(libro, hoja, columnas=2 + len(_ENCABEZADOS))
+
+
+def exportar_cumplimiento_lineas(datos: CumplimientoLineasSalida) -> bytes:
+    """La tabla ejecutiva tal como la lleva gerencia: una fila por línea."""
+    libro, hoja = _libro("Cumplimiento por línea", datos.periodo, str(datos.fecha_corte), "valor")
+    hoja.append(
+        [
+            f"Días hábiles: {datos.dias_habiles}",
+            f"Días trabajados: {datos.dias_trabajados}",
+            f"Ideal: {datos.ideal}",
+        ]
+    )
+    hoja.append([])
+    encabezados = [
+        "Línea",
+        "Qué incluye",
+        "Presupuesto",
+        "Venta",
+        "Cumplimiento",
+        "Proyección",
+        "Proyección %",
+        "Estado",
+    ]
+    hoja.append(encabezados)
+    _formatear_encabezado(hoja)
+
+    estados = {
+        "en_meta": "En meta",
+        "en_riesgo": "En riesgo",
+        "atrasado": "Atrasado",
+        "sin_presupuesto": "Sin presupuesto",
+    }
+    for linea in datos.lineas:
+        hoja.append(
+            [
+                linea.nombre,
+                linea.descripcion,
+                linea.presupuesto,
+                linea.venta,
+                linea.cumplimiento,
+                linea.proyeccion,
+                linea.proyeccion_porcentaje,
+                estados[linea.estado],
+            ]
+        )
+        numero_fila = hoja.max_row
+        for columna in (3, 4, 6):
+            hoja.cell(row=numero_fila, column=columna).number_format = _FORMATO_MONEDA
+        for columna in (5, 7):
+            hoja.cell(row=numero_fila, column=columna).number_format = _FORMATO_PORCENTAJE
+        if linea.es_total:
+            for columna in range(1, len(encabezados) + 1):
+                hoja.cell(row=numero_fila, column=columna).font = Font(bold=True)
+
+    if datos.venta_sin_clasificar:
+        hoja.append([])
+        hoja.append(
+            ["Venta sin clasificar (fuera de las líneas)", "", "", datos.venta_sin_clasificar]
+        )
+        hoja.cell(row=hoja.max_row, column=4).number_format = _FORMATO_MONEDA
+    return _cerrar(libro, hoja, columnas=len(encabezados))
 
 
 def exportar_cruce(datos: RespuestaCruceAgro) -> bytes:

@@ -22,6 +22,7 @@ import type {
   CanalMapeoMensual,
   CorridaAgro,
   CuadrePresupuestoAgro,
+  CumplimientoLineas,
   DimensionPresupuestoAgro,
   EjeCruceAgro,
   EjeResumenAgro,
@@ -279,6 +280,28 @@ export function useSerieMensualAgro(
   });
 }
 
+/**
+ * La tabla ejecutiva del negocio: presupuesto, venta, cumplimiento y
+ * proyección por línea (Gerencia comercial, Oficina, Servicios, Negocios
+ * especiales, Montería) y sus totales. Solo entiende período y corte: las
+ * líneas ya traen su propio reparto por centro y vendedor.
+ */
+export function useCumplimientoLineasAgro(
+  periodo: string,
+  hasta?: string,
+  habilitado = true,
+): UseQueryResult<CumplimientoLineas> {
+  return useQuery({
+    queryKey: ["agro", "cumplimiento-lineas", periodo, hasta ?? null] as const,
+    queryFn: () =>
+      peticion<CumplimientoLineas>("/agro/cumplimiento-lineas", {
+        parametros: { periodo, hasta },
+      }),
+    enabled: habilitado,
+    staleTime: 60_000,
+  });
+}
+
 export function useCostosMargenAgro(
   filtros: FiltrosAgro,
 ): UseQueryResult<RespuestaCostosAgro> {
@@ -439,7 +462,7 @@ export function useExportarAgro(): UseMutationResult<
   void,
   Error,
   {
-    reporte: "resumen" | "cruce" | "venta-diaria";
+    reporte: "resumen" | "cruce" | "venta-diaria" | "cumplimiento-lineas";
     filtros: FiltrosAgro;
     por?: string;
   }

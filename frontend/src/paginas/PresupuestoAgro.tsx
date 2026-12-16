@@ -1,4 +1,4 @@
-﻿/**
+/**
  * Parametrización del presupuesto de agropecuaria.
  *
  * Esta pantalla tiene dos vistas, cada una alrededor de una regla distinta:
@@ -163,7 +163,8 @@ function TablaResumenEjecutivo({
   const mes = periodoLargo(periodo).split(" ")[0]?.toLocaleUpperCase("es-CO") ?? periodo;
   const distribucion = sumarMontos(valores.gerencia_comercial, valores.oficina);
   const granTotal = sumarMontos(distribucion, valores.servicios);
-  const totalMes = sumarMontos(granTotal, valores.negocios_especiales);
+  const totalPlanta = sumarMontos(granTotal, valores.negocios_especiales);
+  const totalMes = sumarMontos(totalPlanta, valores.monteria);
   const montosValidos = Object.values(valores).every(esMontoValido);
   const filas = [
     {
@@ -208,12 +209,26 @@ function TablaResumenEjecutivo({
       editable: true,
       monto: valores.negocios_especiales,
     },
+    {
+      concepto: "TOTAL PLANTA",
+      base: "Gran Total + Negocios Especiales",
+      campo: null,
+      editable: false,
+      monto: totalPlanta,
+    },
+    {
+      concepto: "MONTERÍA",
+      base: "Captura manual del centro 302",
+      campo: "monteria" as const,
+      editable: true,
+      monto: valores.monteria,
+    },
   ];
 
   return (
     <Tarjeta
       titulo={`PPTO ${mes}`}
-      descripcion="Ingresa los cuatro importes presupuestales; los subtotales se calculan automáticamente."
+      descripcion="Ingresa los cinco importes presupuestales; los subtotales se calculan automáticamente."
       acciones={(
         <button
           type="button"
@@ -229,7 +244,7 @@ function TablaResumenEjecutivo({
       <AvisoError error={error} />
       {hayCambios && !montosValidos ? (
         <p className="campo__ayuda" role="alert">
-          Ingresa los cuatro importes con máximo dos decimales.
+          Ingresa los cinco importes con máximo dos decimales.
         </p>
       ) : null}
       {!hayCambios ? (
@@ -270,8 +285,8 @@ function TablaResumenEjecutivo({
           </tbody>
           <tfoot>
             <tr className="fila-total">
-              <th scope="row" className="columna-ancla">TOTAL PPTO {mes}</th>
-              <td>Gran Total + Negocios Especiales</td>
+              <th scope="row" className="columna-ancla">GRAN TOTAL COMPAÑÍA {mes}</th>
+              <td>Total Planta + Montería</td>
               <td className="numero">{dinero(totalMes)}</td>
             </tr>
           </tfoot>
@@ -362,6 +377,7 @@ function VistaMensual() {
     oficina: resumen?.oficina ?? "0",
     servicios: resumen?.servicios ?? "0",
     negocios_especiales: resumen?.negocios_especiales ?? "0",
+    monteria: resumen?.monteria ?? "0",
   };
 
   function fijarPeriodo(valor: string) {

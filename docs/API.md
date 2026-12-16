@@ -814,7 +814,7 @@ bloque Nacional, solo PriceSmart, Sodexo, Éxito e Inversisa.
 
 La lectura crea el período vacío si aún no existe, para permitir capturar el
 presupuesto sin una ingesta previa. `PUT /agro/presupuesto-mensual/ejecutivo?periodo=YYYY-MM`
-guarda los cuatro importes directamente; repetir la petición actualiza el mismo
+guarda los cinco importes directamente; repetir la petición actualiza el mismo
 período. Un período cerrado rechaza cambios.
 
 ```json
@@ -822,16 +822,69 @@ período. Un período cerrado rechaza cambios.
   "gerencia_comercial": 0,
   "oficina": 0,
   "servicios": 0,
-  "negocios_especiales": 0
+  "negocios_especiales": 0,
+  "monteria": 0
 }
 ```
 
+`monteria` es el centro 302 y va **aparte de Planta**, como en la hoja del
+negocio: la respuesta publica `total_planta` (Gran Total + Negocios Especiales)
+y `gran_total_compania` (Total Planta + Montería). Es opcional en la entrada
+—por defecto 0— para no romper capturas previas.
+
 `total_ppto_anual` suma, para cada mes capturado del año, Gran Total más Negocios
-Especiales. `meses_con_presupuesto` informa cuántos meses de los doce tienen al
+Especiales más Montería. `meses_con_presupuesto` informa cuántos meses de los doce tienen al
 menos una fila mensual; el total anual no supone valores para meses ausentes.
 La categoría `Z` se admite junto con A–F en el bloque Comercial. Ninguno de
 estos cálculos suma las cuatro dimensiones alternativas de
 `/agro/presupuesto`.
+
+### Cumplimiento por línea de negocio — `/agro/cumplimiento-lineas`
+
+```
+GET /agro/cumplimiento-lineas?periodo=2026-12[&hasta=2026-12-16]
+  -> {periodo, fecha_corte, dias_habiles, dias_trabajados, ideal,
+      dias_habiles_monteria, dias_trabajados_monteria, venta_sin_clasificar,
+      umbral_meta, umbral_riesgo,
+      lineas: [{clave, nombre, descripcion, es_total, presupuesto, venta,
+                cumplimiento, proyeccion, proyeccion_porcentaje, estado, enlace}]}
+GET /agro/exportar/cumplimiento-lineas?periodo=&hasta=   (PERMISO_AGRO_DESCARGAR_RESUMEN)
+```
+
+Es la tabla ejecutiva de gerencia en vivo, la que el Dashboard Gerencial
+pinta en tarjetas. Requiere `PERMISO_AGRO_CONSULTAR_RESUMEN`. Nueve líneas en
+el orden de la hoja: `gerencia_comercial`, `oficina`, `distribucion`,
+`servicios`, `gran_total`, `negocios_especiales`, `total_planta`, `monteria` y
+`gran_total_compania`; las de `es_total: true` suman sus componentes
+(presupuesto, venta **y proyección**).
+
+**Presupuesto.** El de la captura ejecutiva (`PUT /agro/presupuesto-mensual/ejecutivo`),
+línea a línea. Sin captura, todas las líneas salen con presupuesto 0 y
+`estado: "sin_presupuesto"`; la venta se publica igual.
+
+**Venta** (sin IVA, al corte, sin impuesto ni obsequios), clasificada en este
+orden: todo lo del centro `SIGREP_AGRO_LINEAS_CENTRO_MONTERIA` (`302`) es
+`monteria`; en Planta, el tipo de ítem SERVICIOS es `servicios` sea quien sea
+el vendedor; los BIENES de los vendedores `SIGREP_AGRO_LINEAS_VENDEDORES_ESPECIALES`
+(`JUAN SIERRA`) son `negocios_especiales`; los BIENES de
+`SIGREP_AGRO_LINEAS_VENDEDORES_OFICINA` (`AGROPECUARIA SANTACRUZ;BELKYS;BELKIS;INVERSIONES SERRANO`)
+son `oficina`; el resto de BIENES es `gerencia_comercial`. Los vendedores se
+comparan por palabras, sin tildes ni orden (`JUAN SIERRA` casa con
+`SIERRA GONZALEZ JUAN FERNANDO`). Lo que no es bien ni servicio queda fuera y
+se publica en `venta_sin_clasificar` para conciliar con la venta acumulada del
+tablero. Comprobado contra la hoja de diciembre de 2026: Servicios
+(1 189 313 442) y Montería (616 408 860) coinciden al peso; Oficina
+(78 M de Olímpica + 90 M de Belkys ≈ 161 M) y Gerencia, a la fecha de la hoja.
+
+**Proyección y semáforo.** `proyeccion = venta ÷ dias_trabajados × dias_habiles`
+con el calendario del centro de la línea (Planta para todas menos Montería);
+`cumplimiento = venta ÷ presupuesto`; `proyeccion_porcentaje = proyeccion ÷
+presupuesto`. `estado` es `en_meta` desde `umbral_meta` (0,95), `en_riesgo`
+desde `umbral_riesgo` (0,65) y `atrasado` por debajo
+(`SIGREP_AGRO_LINEAS_UMBRAL_META` / `_RIESGO`). `ideal = dias_trabajados ÷
+dias_habiles` de Planta es la marca que la pantalla dibuja en las barras.
+`enlace` es la ruta de la pantalla de detalle de cada línea, sin período ni
+corte: los añade el cliente.
 
 ### Calendario
 

@@ -39,6 +39,7 @@ from app.application.services import agro_exportacion_service
 from app.application.services.agro_calendario_service import AgroCalendarioService
 from app.application.services.agro_costos_service import AgroCostosService
 from app.application.services.agro_ingesta_service import AgroIngestaService
+from app.application.services.agro_lineas_service import AgroLineasNegocioService
 from app.application.services.agro_presupuesto_mensual_service import (
     AgroPresupuestoMensualService,
 )
@@ -132,6 +133,7 @@ from app.schemas.agro import (
     ServicioMensualEntrada,
     ServicioMensualSalida,
 )
+from app.schemas.agro_lineas import CumplimientoLineasSalida
 from app.schemas.inteligencia import RespuestaInteligencia
 from app.schemas.inteligencia_gerencial import RespuestaInteligenciaGerencial
 
@@ -298,6 +300,30 @@ def resumen(
     return AgroReportesService(sesion).resumen(
         _filtros(periodo, hasta, desde, centro, medida, tipo_item, especie, tipo_comercial), por
     )
+
+
+@router.get(
+    "/cumplimiento-lineas",
+    response_model=CumplimientoLineasSalida,
+    summary="Cumplimiento por linea de negocio",
+)
+def cumplimiento_lineas(
+    usuario: Annotated[
+        Usuario, Depends(exigir_permiso_consulta_agro(PERMISO_AGRO_CONSULTAR_RESUMEN))
+    ],
+    sesion: SesionDep,
+    peticion: Request,
+    periodo: str = PeriodoQuery,
+    hasta: date | None = None,
+) -> CumplimientoLineasSalida:
+    """La tabla ejecutiva del negocio: presupuesto, venta, cumplimiento y
+    proyeccion por linea (Gerencia comercial, Oficina, Servicios, Negocios
+    especiales, Monteria) y sus totales. El presupuesto es la captura de
+    `PUT /agro/presupuesto-mensual/ejecutivo`; la venta se clasifica por
+    vendedor, tipo de item y centro.
+    """
+    validar_filtros_agro(usuario, peticion)
+    return AgroLineasNegocioService(sesion).cumplimiento(periodo, hasta)
 
 
 @router.get(
@@ -664,6 +690,7 @@ def exportar(
     validar_filtros_agro(usuario, peticion)
     permisos_descarga = {
         "resumen": PERMISO_AGRO_DESCARGAR_RESUMEN,
+        "cumplimiento-lineas": PERMISO_AGRO_DESCARGAR_RESUMEN,
         "cruce": PERMISO_AGRO_DESCARGAR_CRUCE,
         "venta-diaria": PERMISO_AGRO_DESCARGAR_VENTA_DIARIA,
     }
@@ -675,6 +702,10 @@ def exportar(
     if reporte == "resumen":
         contenido = agro_exportacion_service.exportar_resumen(
             servicio.resumen(filtros, _eje(EjeResumen, por, EjeResumen.CENTRO_OPERACION))
+        )
+    elif reporte == "cumplimiento-lineas":
+        contenido = agro_exportacion_service.exportar_cumplimiento_lineas(
+            AgroLineasNegocioService(sesion).cumplimiento(periodo, hasta)
         )
     elif reporte == "cruce":
         contenido = agro_exportacion_service.exportar_cruce(

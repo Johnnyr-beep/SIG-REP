@@ -256,6 +256,9 @@ class AgroPptoMensualEjecutivo(Base, TimestampMixin):
             "negocios_especiales >= 0",
             name="ck_agro_ppto_mensual_ejecutivo_especiales_no_negativos",
         ),
+        CheckConstraint(
+            "monteria >= 0", name="ck_agro_ppto_mensual_ejecutivo_monteria_no_negativa"
+        ),
     )
 
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -267,6 +270,11 @@ class AgroPptoMensualEjecutivo(Base, TimestampMixin):
     servicios: Mapped[Decimal] = mapped_column(Dinero, nullable=False, default=Decimal("0.00"))
     negocios_especiales: Mapped[Decimal] = mapped_column(
         Dinero, nullable=False, default=Decimal("0.00")
+    )
+    #: Centro 302. Va aparte de los cuatro de Planta: en la tabla del negocio
+    #: `Total Planta + Montería = Gran total compañía`.
+    monteria: Mapped[Decimal] = mapped_column(
+        Dinero, nullable=False, default=Decimal("0.00"), server_default="0"
     )
     actualizado_por_id: Mapped[int | None] = mapped_column(ForeignKey("usuarios.id"))
 

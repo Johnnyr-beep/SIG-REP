@@ -926,6 +926,8 @@ class PresupuestoEjecutivoMensualEntrada(BaseModel):
     oficina: Decimal = Field(ge=0, max_digits=18, decimal_places=2)
     servicios: Decimal = Field(ge=0, max_digits=18, decimal_places=2)
     negocios_especiales: Decimal = Field(ge=0, max_digits=18, decimal_places=2)
+    #: Centro 302, aparte de Planta. Opcional para no romper capturas previas.
+    monteria: Decimal = Field(default=Decimal("0"), ge=0, max_digits=18, decimal_places=2)
 
 
 class BloqueMensualSalida(EsquemaBase):
@@ -946,6 +948,11 @@ class ResumenEjecutivoPresupuestoSalida(EsquemaBase):
     servicios: DecimalStr
     gran_total: DecimalStr
     negocios_especiales: DecimalStr
+    #: `gran_total + negocios_especiales`: el total de Planta.
+    total_planta: DecimalStr = Field(default=Decimal("0"))
+    monteria: DecimalStr = Field(default=Decimal("0"))
+    #: `total_planta + monteria`.
+    gran_total_compania: DecimalStr = Field(default=Decimal("0"))
     anio: int
     total_ppto_anual: DecimalStr
     meses_con_presupuesto: int
