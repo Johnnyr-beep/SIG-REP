@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useId, useMemo } from "react";
 import { Link } from "react-router-dom";
 
 import type {
@@ -594,10 +594,12 @@ function TablaRentabilidad({
   titulo: string;
   filas: RankingRentabilidadGerencial["mejores"];
 }) {
+  const idTitulo = useId();
   return (
+    <div className="gerencial__ranking-bloque">
+    <h3 id={idTitulo} className="gerencial__ranking-titulo">{titulo}</h3>
     <div className="tabla-envoltorio">
-    <table className="tabla">
-      <caption className="gerencial__ranking-titulo">{titulo}</caption>
+    <table className="tabla" aria-labelledby={idTitulo}>
       <thead>
         <tr>
           <th>Nombre</th>
@@ -625,6 +627,7 @@ function TablaRentabilidad({
         )}
       </tbody>
     </table>
+    </div>
     </div>
   );
 }

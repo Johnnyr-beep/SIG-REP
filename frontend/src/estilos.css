@@ -1491,11 +1491,19 @@ textarea {
   min-width: 0;
 }
 
-/* Cada ranking cabe en su tarjeta: el nombre envuelve y las cifras no; si aun
-   así no cabe, desplaza dentro de la tarjeta y no la rompe. */
+/* Cada ranking cabe en su tarjeta: el nombre envuelve y las cifras no. Hasta
+   diez filas por tabla y seis ejes harían una página interminable, así que la
+   tabla se desplaza dentro de la tarjeta con el encabezado fijo y el título
+   (Mejores/Peores) fuera del área de scroll para que no se pierda. */
+.gerencial__ranking-bloque {
+  min-width: 0;
+}
+
 .gerencial__ranking .tabla-envoltorio {
-  overflow-x: auto;
+  overflow: auto;
   max-width: 100%;
+  max-height: min(50vh, 22rem);
+  overscroll-behavior: contain;
 }
 
 .gerencial__ranking .tabla {
@@ -1509,10 +1517,20 @@ textarea {
   overflow-wrap: anywhere;
 }
 
+/* «Utilidad bruta» no cabe en una línea con el ancho fijo de la columna: el
+   encabezado envuelve en vez de quedar recortado por la celda vecina. */
+.gerencial__ranking .tabla thead th {
+  white-space: normal;
+  vertical-align: bottom;
+}
+
 .gerencial__ranking .tabla th.numero,
 .gerencial__ranking .tabla td.numero {
-  white-space: nowrap;
   width: 7.5em;
+}
+
+.gerencial__ranking .tabla td.numero {
+  white-space: nowrap;
 }
 
 .gerencial__ranking .tabla th.numero:last-child,
@@ -1521,6 +1539,7 @@ textarea {
 }
 
 .gerencial__ranking-titulo {
+  margin: 0;
   padding: var(--espacio-2) 0;
   text-align: left;
   font-weight: 700;
@@ -1528,7 +1547,6 @@ textarea {
   letter-spacing: 0.06em;
   text-transform: uppercase;
   color: var(--texto-suave);
-  caption-side: top;
 }
 
 .gerencial .numero.negativo {
